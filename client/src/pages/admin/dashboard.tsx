@@ -8,17 +8,22 @@ import MenuManagement from "./menu";
 import InventoryManagement from "./inventory";
 import StaffManagement from "./staff";
 
-const tabs = [
-  { id: "pos", label: "POS System", path: "/admin/pos" },
-  { id: "orders", label: "Orders", path: "/admin/orders" },
-  { id: "menu", label: "Menu Management", path: "/admin/menu" },
-  { id: "inventory", label: "Inventory", path: "/admin/inventory" },
-  { id: "staff", label: "Staff", path: "/admin/staff" },
+const allTabs = [
+  { id: "pos", label: "POS System", path: "/admin/pos", permission: "pos" },
+  { id: "orders", label: "Orders", path: "/admin/orders", permission: "orders" },
+  { id: "menu", label: "Menu Management", path: "/admin/menu", permission: "menu" },
+  { id: "inventory", label: "Inventory", path: "/admin/inventory", permission: "inventory" },
+  { id: "staff", label: "Staff", path: "/admin/staff", permission: "staff" },
 ];
 
 export default function AdminDashboard() {
   const [location, setLocation] = useLocation();
   const { user, logout } = useAuth();
+
+  // Filter tabs based on user permissions
+  const tabs = allTabs.filter(tab => 
+    user?.permissions?.includes(tab.permission) || user?.role === 'admin'
+  );
 
   const handleLogout = () => {
     logout();
@@ -93,15 +98,30 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Tab Content */}
+        {/* Tab Content - Also check permissions for route access */}
         <Switch>
-          <Route path="/admin/pos" component={POSSystem} />
-          <Route path="/admin/orders" component={OrdersManagement} />
-          <Route path="/admin/menu" component={MenuManagement} />
-          <Route path="/admin/inventory" component={InventoryManagement} />
-          <Route path="/admin/staff" component={StaffManagement} />
+          {(user?.permissions?.includes('pos') || user?.role === 'admin') && (
+            <Route path="/admin/pos" component={POSSystem} />
+          )}
+          {(user?.permissions?.includes('orders') || user?.role === 'admin') && (
+            <Route path="/admin/orders" component={OrdersManagement} />
+          )}
+          {(user?.permissions?.includes('menu') || user?.role === 'admin') && (
+            <Route path="/admin/menu" component={MenuManagement} />
+          )}
+          {(user?.permissions?.includes('inventory') || user?.role === 'admin') && (
+            <Route path="/admin/inventory" component={InventoryManagement} />
+          )}
+          {(user?.permissions?.includes('staff') || user?.role === 'admin') && (
+            <Route path="/admin/staff" component={StaffManagement} />
+          )}
           <Route path="/admin/*">
-            <POSSystem />
+            {/* Default to first available tab */}
+            {tabs.length > 0 && tabs[0].id === 'pos' ? <POSSystem /> : 
+             tabs.length > 0 && tabs[0].id === 'orders' ? <OrdersManagement /> :
+             <div className="text-center text-muted-foreground" data-testid="no-access">
+               No access to admin sections. Contact administrator.
+             </div>}
           </Route>
         </Switch>
       </div>

@@ -33,7 +33,10 @@ export default function AdminLogin() {
       return response.json();
     },
     onSuccess: (data) => {
-      login(data.user);
+      // Backend now returns { token, user }
+      console.log("Login success data:", data);
+      login(data.token, data.user);
+      console.log("Auth login called, redirecting to dashboard");
       toast({
         title: "Login successful",
         description: `Welcome back, ${data.user.fullName}!`,

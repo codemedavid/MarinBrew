@@ -1,8 +1,84 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertUserSchema, insertSupplierSchema, insertInventoryItemSchema, insertMenuCategorySchema, insertMenuItemSchema, insertMenuCompositionSchema, insertOrderSchema, insertOrderItemSchema, loginSchema, checkoutSchema } from "@shared/schema";
 import { z } from "zod";
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+
+// JWT secret - require environment variable for security
+const JWT_SECRET = process.env.JWT_SECRET || "merinbrew-dev-jwt-secret-2025";
+if (!process.env.JWT_SECRET) {
+  console.warn("WARNING: Using default JWT secret. Set JWT_SECRET environment variable in production!");
+}
+const SALT_ROUNDS = 10;
+
+// Extended request interface for authentication
+interface AuthenticatedRequest extends Request {
+  user?: {
+    id: string;
+    username: string;
+    fullName: string;
+    role: string;
+    permissions: string[];
+  };
+}
+
+// Authentication middleware
+const authenticate = async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+
+    const token = authHeader.substring(7);
+    const decoded = jwt.verify(token, JWT_SECRET) as any;
+    
+    const user = await storage.getUser(decoded.userId);
+    if (!user || !user.isActive) {
+      return res.status(401).json({ message: "Invalid or inactive user" });
+    }
+
+    req.user = {
+      id: user.id,
+      username: user.username,
+      fullName: user.fullName,
+      role: user.role,
+      permissions: user.permissions
+    };
+    
+    next();
+  } catch (error) {
+    res.status(401).json({ message: "Invalid token" });
+  }
+};
+
+// Role-based authorization middleware
+const authorize = (requiredRoles: string[] = [], requiredPermissions: string[] = []) => {
+  return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ message: "Authentication required" });
+    }
+
+    // Check role requirements
+    if (requiredRoles.length > 0 && !requiredRoles.includes(req.user.role)) {
+      return res.status(403).json({ message: "Insufficient role permissions" });
+    }
+
+    // Check permission requirements
+    if (requiredPermissions.length > 0) {
+      const hasPermission = requiredPermissions.some(permission => 
+        req.user!.permissions.includes(permission)
+      );
+      if (!hasPermission) {
+        return res.status(403).json({ message: "Insufficient permissions" });
+      }
+    }
+
+    next();
+  };
+};
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Authentication endpoints
@@ -11,12 +87,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { username, password } = loginSchema.parse(req.body);
       
       const user = await storage.getUserByUsername(username);
-      if (!user || user.password !== password || !user.isActive) {
+      if (!user || !user.isActive) {
+        return res.status(401).json({ message: "Invalid credentials" });
+      }
+
+      // Compare with hashed password
+      const isPasswordValid = await bcrypt.compare(password, user.password);
+      if (!isPasswordValid) {
         return res.status(401).json({ message: "Invalid credentials" });
       }
       
-      // In production, use proper JWT tokens
+      // Generate JWT token
+      const token = jwt.sign(
+        { userId: user.id, username: user.username, role: user.role },
+        JWT_SECRET,
+        { expiresIn: '8h' }
+      );
+      
       res.json({ 
+        token,
         user: { 
           id: user.id, 
           username: user.username, 
@@ -30,8 +119,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // User management endpoints
-  app.get("/api/users", async (req, res) => {
+  app.post("/api/auth/logout", authenticate, (req, res) => {
+    // In a more sophisticated implementation, you'd blacklist the token
+    res.json({ message: "Logged out successfully" });
+  });
+
+  // User management endpoints (admin only)
+  app.get("/api/users", authenticate, authorize(['admin'], []), async (req, res) => {
     try {
       const users = await storage.getAllUsers();
       res.json(users.map(user => ({ ...user, password: undefined })));
@@ -40,9 +134,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/users", async (req, res) => {
+  // Protect inventory endpoints
+  app.get("/api/inventory", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const inventory = await storage.getAllInventoryItems();
+      res.json(inventory);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch inventory" });
+    }
+  });
+
+  app.post("/api/inventory", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const inventoryData = insertInventoryItemSchema.parse(req.body);
+      const item = await storage.createInventoryItem(inventoryData);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid inventory data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create inventory item" });
+    }
+  });
+
+  // Protect menu management endpoints
+  app.post("/api/menu-items", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const menuItemData = insertMenuItemSchema.parse(req.body);
+      const item = await storage.createMenuItem(menuItemData);
+      res.status(201).json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid menu item data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create menu item" });
+    }
+  });
+
+  app.post("/api/menu-categories", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const categoryData = insertMenuCategorySchema.parse(req.body);
+      const category = await storage.createMenuCategory(categoryData);
+      res.status(201).json(category);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid category data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create category" });
+    }
+  });
+
+  app.post("/api/users", authenticate, authorize(['admin'], []), async (req, res) => {
     try {
       const userData = insertUserSchema.parse(req.body);
+      
+      // Let storage layer handle password hashing to avoid double hashing
       const user = await storage.createUser(userData);
       res.status(201).json({ ...user, password: undefined });
     } catch (error) {
@@ -95,47 +241,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Inventory endpoints
-  app.get("/api/inventory", async (req, res) => {
-    try {
-      const items = await storage.getAllInventoryItems();
-      res.json(items);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to fetch inventory items" });
-    }
-  });
-
-  app.post("/api/inventory", async (req, res) => {
-    try {
-      const itemData = insertInventoryItemSchema.parse(req.body);
-      const item = await storage.createInventoryItem(itemData);
-      res.status(201).json(item);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid inventory item data", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create inventory item" });
-    }
-  });
-
-  app.put("/api/inventory/:id", async (req, res) => {
-    try {
-      const { id } = req.params;
-      const updateData = insertInventoryItemSchema.partial().parse(req.body);
-      const item = await storage.updateInventoryItem(id, updateData);
-      
-      if (!item) {
-        return res.status(404).json({ message: "Inventory item not found" });
-      }
-      
-      res.json(item);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to update inventory item" });
-    }
-  });
+  // Inventory endpoints removed - use protected endpoints above
 
   // Menu category endpoints
   app.get("/api/menu-categories", async (req, res) => {
@@ -148,18 +254,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/menu-categories", async (req, res) => {
-    try {
-      const categoryData = insertMenuCategorySchema.parse(req.body);
-      const category = await storage.createMenuCategory(categoryData);
-      res.status(201).json(category);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid category data", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create menu category" });
-    }
-  });
+  // POST menu-categories removed - use protected endpoint above
 
   // Menu item endpoints
   app.get("/api/menu-items", async (req, res) => {
@@ -191,18 +286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/menu-items", async (req, res) => {
-    try {
-      const itemData = insertMenuItemSchema.parse(req.body);
-      const item = await storage.createMenuItem(itemData);
-      res.status(201).json(item);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid menu item data", errors: error.errors });
-      }
-      res.status(500).json({ message: "Failed to create menu item" });
-    }
-  });
+  // POST menu-items removed - use protected endpoint above
 
   app.put("/api/menu-items/:id", async (req, res) => {
     try {

@@ -554,17 +554,33 @@ export class MemStorage implements IStorage {
     this.initializeData();
   }
 
-  private initializeData() {
-    // Create default admin user
+  private async initializeData() {
+    // Create default admin user with hashed password
     const adminId = randomUUID();
+    const hashedPassword = await bcrypt.hash("admin123", 10);
     this.users.set(adminId, {
       id: adminId,
       username: "admin",
-      password: "admin123", // In production, this should be hashed
+      password: hashedPassword,
       fullName: "Administrator",
       email: "admin@merinbrew.com",
       role: "admin",
       permissions: ["pos", "orders", "menu", "inventory", "staff"],
+      isActive: true,
+      createdAt: new Date(),
+    });
+
+    // Create sample staff user
+    const staffId = randomUUID();
+    const staffPassword = await bcrypt.hash("staff123", 10);
+    this.users.set(staffId, {
+      id: staffId,
+      username: "cashier",
+      password: staffPassword,
+      fullName: "Cashier Staff",
+      email: "cashier@merinbrew.com",
+      role: "cashier",
+      permissions: ["pos", "orders"],
       isActive: true,
       createdAt: new Date(),
     });
@@ -723,9 +739,14 @@ export class MemStorage implements IStorage {
 
   async createUser(insertUser: InsertUser): Promise<User> {
     const id = randomUUID();
+    
+    // Hash password before storing
+    const hashedPassword = await bcrypt.hash(insertUser.password, 10);
+    
     const user: User = {
       ...insertUser,
       id,
+      password: hashedPassword,
       createdAt: new Date(),
     };
     this.users.set(id, user);

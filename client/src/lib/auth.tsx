@@ -3,7 +3,8 @@ import type { User } from "@shared/schema";
 
 interface AuthContextType {
   user: User | null;
-  login: (user: User) => void;
+  token: string | null;
+  login: (token: string, user: User) => void;
   logout: () => void;
   isLoading: boolean;
 }
@@ -16,34 +17,45 @@ interface AuthProviderProps {
 
 export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
+  const [token, setToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     // Check for stored user session
     const storedUser = localStorage.getItem("merinbrew_user");
-    if (storedUser) {
+    const storedToken = localStorage.getItem("merinbrew_token");
+    
+    if (storedUser && storedToken) {
       try {
         setUser(JSON.parse(storedUser));
+        setToken(storedToken);
       } catch (error) {
         console.error("Error parsing stored user:", error);
         localStorage.removeItem("merinbrew_user");
+        localStorage.removeItem("merinbrew_token");
       }
     }
     setIsLoading(false);
   }, []);
 
-  const login = (userData: User) => {
+  const login = (authToken: string, userData: User) => {
+    console.log("Auth context login called with:", { token: !!authToken, user: userData });
     setUser(userData);
+    setToken(authToken);
     localStorage.setItem("merinbrew_user", JSON.stringify(userData));
+    localStorage.setItem("merinbrew_token", authToken);
+    console.log("Auth state updated, user:", userData.fullName, "role:", userData.role);
   };
 
   const logout = () => {
     setUser(null);
+    setToken(null);
     localStorage.removeItem("merinbrew_user");
+    localStorage.removeItem("merinbrew_token");
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, logout, isLoading }}>
+    <AuthContext.Provider value={{ user, token, login, logout, isLoading }}>
       {children}
     </AuthContext.Provider>
   );
