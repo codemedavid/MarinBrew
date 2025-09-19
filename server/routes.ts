@@ -143,6 +143,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const categories = await storage.getAllMenuCategories();
       res.json(categories);
     } catch (error) {
+      console.error("Error fetching menu categories:", error);
       res.status(500).json({ message: "Failed to fetch menu categories" });
     }
   });
@@ -185,6 +186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(items);
     } catch (error) {
+      console.error("Error fetching menu items:", error);
       res.status(500).json({ message: "Failed to fetch menu items" });
     }
   });
@@ -287,7 +289,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/orders", async (req, res) => {
     try {
+      console.log("Order request received:", JSON.stringify(req.body, null, 2));
       const orderData = checkoutSchema.parse(req.body);
+      console.log("Parsed order data:", JSON.stringify(orderData, null, 2));
       
       // Calculate totals
       let subtotal = 0;

@@ -200,12 +200,12 @@
 
 /* Order type selection active state */
 .order-type-active {
-  @apply border-accent bg-accent/10 text-accent;
+  @apply border-accent text-accent bg-orange-100;
 }
 
 /* Payment method selection active state */
 .payment-method-active {
-  @apply border-accent bg-accent/5;
+  @apply border-accent bg-orange-50;
 }
 
 /* Admin tab active state */
@@ -215,11 +215,11 @@
 
 /* Custom button variants */
 .btn-coffee {
-  @apply bg-primary hover:bg-primary/90 text-primary-foreground;
+  @apply bg-primary hover:bg-amber-800 text-primary-foreground;
 }
 
 .btn-accent {
-  @apply bg-accent hover:bg-accent/90 text-accent-foreground;
+  @apply bg-accent hover:bg-orange-600 text-accent-foreground;
 }
 
 /* Form field focus states */
