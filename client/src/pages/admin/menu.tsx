@@ -971,41 +971,6 @@ export default function MenuManagement() {
               ))
             )}
           </div>
-        </CardContent>
-      </Card>
-      </div>
-
-      {/* Menu Items List */}
-                <Button 
-                  type="submit" 
-                  className="flex-1 btn-accent"
-                  disabled={createItemMutation.isPending || updateItemMutation.isPending}
-                  data-testid="button-submit-menu-item"
-                >
-                  {(createItemMutation.isPending || updateItemMutation.isPending) ? (
-                    <div className="flex items-center space-x-2">
-                      <div className="loading-spinner w-4 h-4" />
-                      <span>{editingItem ? "Updating..." : "Creating..."}</span>
-                    </div>
-                  ) : (
-                    editingItem ? "Update Item" : "Add Item"
-                  )}
-                </Button>
-                
-                {editingItem && (
-                  <Button 
-                    type="button" 
-                    variant="outline"
-                    onClick={() => {
-                      setEditingItem(null);
-                      form.reset();
-                    }}
-                    data-testid="button-cancel-edit"
-                  >
-                    Cancel
-                  </Button>
-                )}
-              </div>
             </form>
           </Form>
         </CardContent>
