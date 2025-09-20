@@ -1115,24 +1115,40 @@ export class DatabaseStorage implements IStorage {
 
   async createOrder(insertOrder: InsertOrder, items: InsertOrderItem[]): Promise<Order> {
     if (await this.tryDatabaseConnection()) {
-      try {
-        const orderNumber = await this.generateOrderNumber();
-        const orderData = { ...insertOrder, orderNumber };
-        
-        const [order] = await db.insert(orders).values(orderData).returning();
-        
-        // Add order items
-        for (const item of items) {
-          await db.insert(orderItems).values({
-            ...item,
-            orderId: order.id
-          });
+      // Use database transaction to ensure atomicity
+      return await db.transaction(async (tx) => {
+        try {
+          // Generate order number
+          const orderNumber = await this.generateOrderNumber();
+          const orderData = { ...insertOrder, orderNumber };
+          
+          // Create order first
+          const [order] = await tx.insert(orders).values(orderData).returning();
+          
+          // Add order items within transaction
+          for (const item of items) {
+            await tx.insert(orderItems).values({
+              ...item,
+              orderId: order.id
+            });
+          }
+          
+          // Deduct inventory for all finalized orders (not just POS)
+          // Skip for draft orders or specific sources that shouldn't affect inventory
+          const shouldDeductInventory = insertOrder.status !== 'draft' && 
+                                       insertOrder.status !== 'cancelled';
+          
+          if (shouldDeductInventory) {
+            await this.deductInventoryStockTransactional(tx, order.id, items);
+          }
+          
+          return order;
+        } catch (error) {
+          // Transaction will automatically rollback on error
+          console.error('Order creation failed:', error);
+          throw error;
         }
-        
-        return order;
-      } catch (error) {
-        console.log('Database order creation failed, falling back to sample data');
-      }
+      });
     }
     
     // Fallback to sample data
@@ -1169,6 +1185,133 @@ export class DatabaseStorage implements IStorage {
     const timestamp = Date.now().toString().slice(-6);
     const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
     return `ORD-${timestamp}-${random}`;
+  }
+
+  private async deductInventoryStockTransactional(tx: any, orderId: string, items: InsertOrderItem[]): Promise<void> {
+    const inventoryDeductions = new Map<string, number>();
+
+    // Calculate total deductions needed for all items
+    for (const item of items) {
+      const itemInventoryNeeds = await this.calculateItemInventoryNeeds(item);
+      
+      // Aggregate deductions by inventory item ID
+      for (const [inventoryItemId, quantity] of itemInventoryNeeds) {
+        const currentTotal = inventoryDeductions.get(inventoryItemId) || 0;
+        inventoryDeductions.set(inventoryItemId, currentTotal + quantity);
+      }
+    }
+
+    // Perform atomic stock deductions and record movements within transaction
+    for (const [inventoryItemId, deductionQuantity] of inventoryDeductions) {
+      // First check current stock with SELECT FOR UPDATE to prevent race conditions
+      const stockCheck = await tx.select({ 
+        id: inventoryItems.id, 
+        currentStock: inventoryItems.currentStock,
+        name: inventoryItems.name 
+      })
+      .from(inventoryItems)
+      .where(eq(inventoryItems.id, inventoryItemId))
+      .for('update');
+
+      if (stockCheck.length === 0) {
+        throw new Error(`Inventory item ${inventoryItemId} not found`);
+      }
+
+      const currentStock = parseFloat(stockCheck[0].currentStock);
+      if (currentStock < deductionQuantity) {
+        throw new Error(
+          `Insufficient stock for ${stockCheck[0].name}. Required: ${deductionQuantity}, Available: ${currentStock}`
+        );
+      }
+
+      // Atomic stock deduction within transaction
+      const newStock = currentStock - deductionQuantity;
+      await tx.update(inventoryItems)
+        .set({ 
+          currentStock: newStock.toString(),
+          updatedAt: new Date()
+        })
+        .where(eq(inventoryItems.id, inventoryItemId));
+
+      // Record stock movement within the same transaction
+      await tx.insert(stockMovements).values({
+        itemId: inventoryItemId,
+        movementType: 'sale',
+        quantity: (-deductionQuantity).toString(),
+        reason: `Sale - Order ${orderId}`,
+        linkedRef: orderId,
+        linkedRefType: 'order',
+        performedBy: null // TODO: Get from order context if available
+      });
+    }
+  }
+
+  private async calculateItemInventoryNeeds(item: InsertOrderItem): Promise<Map<string, number>> {
+    const inventoryNeeds = new Map<string, number>();
+    
+    // Validate and parse item quantity
+    const itemQuantity = parseFloat(item.quantity);
+    if (isNaN(itemQuantity) || itemQuantity <= 0) {
+      throw new Error(`Invalid item quantity: ${item.quantity}`);
+    }
+
+    // Get menu compositions (base ingredients)
+    const compositions = await this.getMenuCompositions(item.menuItemId);
+    for (const composition of compositions) {
+      const quantityRequired = parseFloat(composition.quantityRequired);
+      if (isNaN(quantityRequired) || quantityRequired < 0) {
+        console.warn(`Invalid composition quantity for ${composition.inventoryItemId}: ${composition.quantityRequired}`);
+        continue;
+      }
+      
+      const totalNeeded = quantityRequired * itemQuantity;
+      const existingAmount = inventoryNeeds.get(composition.inventoryItemId) || 0;
+      inventoryNeeds.set(composition.inventoryItemId, existingAmount + totalNeeded);
+    }
+
+    // Handle variations if present - variations modify existing inventory needs
+    if (item.variations && item.variations.length > 0) {
+      for (const variation of item.variations) {
+        const variationData = await this.getMenuVariation(variation.variationId);
+        if (variationData?.inventoryItemId) {
+          const multiplier = parseFloat(variationData.quantityMultiplier);
+          if (isNaN(multiplier) || multiplier < 0) {
+            console.warn(`Invalid variation multiplier for ${variationData.id}: ${variationData.quantityMultiplier}`);
+            continue;
+          }
+          
+          // Apply multiplier to existing base quantity for this inventory item
+          const currentAmount = inventoryNeeds.get(variationData.inventoryItemId) || 0;
+          if (currentAmount > 0) {
+            inventoryNeeds.set(variationData.inventoryItemId, currentAmount * multiplier);
+          } else {
+            // If variation has inventory item but no base composition, treat as standalone requirement
+            const variationQuantity = 1 * multiplier * itemQuantity;
+            inventoryNeeds.set(variationData.inventoryItemId, variationQuantity);
+          }
+        }
+      }
+    }
+
+    // Handle add-ons if present - add-ons add additional inventory requirements
+    if (item.addons && item.addons.length > 0) {
+      for (const addon of item.addons) {
+        const addonData = await this.getMenuAddon(addon.addonId);
+        if (addonData?.inventoryItemId) {
+          const quantityRequired = parseFloat(addonData.quantityRequired);
+          if (isNaN(quantityRequired) || quantityRequired < 0) {
+            console.warn(`Invalid addon quantity for ${addonData.id}: ${addonData.quantityRequired}`);
+            continue;
+          }
+          
+          const addonTotalQuantity = quantityRequired * itemQuantity;
+          const existingQuantity = inventoryNeeds.get(addonData.inventoryItemId) || 0;
+          inventoryNeeds.set(addonData.inventoryItemId, existingQuantity + addonTotalQuantity);
+        }
+      }
+    }
+
+    return inventoryNeeds;
   }
 
   async checkMenuItemAvailability(menuItemId: string): Promise<boolean> {
