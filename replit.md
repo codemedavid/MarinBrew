@@ -2,7 +2,7 @@
 
 ## Overview
 
-MerinBrew is a comprehensive point-of-sale (POS) system designed for coffee shops and restaurants. The application provides a full-featured ordering system with customer-facing menu browsing and administrative management capabilities. It features a modern React frontend with shadcn/ui components, an Express.js backend, and PostgreSQL database with Drizzle ORM for data management.
+MerinBrew is a comprehensive point-of-sale (POS) system designed for coffee shops and restaurants. The application provides a full-featured ordering system with customer-facing menu browsing and advanced administrative management capabilities including composite inventory items, recipe management, stock tracking, and payroll. It features a modern React frontend with shadcn/ui components, an Express.js backend, and Supabase PostgreSQL database with Drizzle ORM for data management.
 
 ## User Preferences
 
@@ -27,19 +27,26 @@ The server uses Express.js with TypeScript in ESM mode. The API follows RESTful 
 - **Framework**: Express.js with middleware for JSON parsing, CORS, and request logging
 - **Validation**: Zod schemas for request/response validation
 - **Database Layer**: Drizzle ORM with type-safe queries
-- **Authentication**: Session-based authentication (basic implementation for demo purposes)
+- **Authentication**: JWT-based authentication with role-based authorization
 - **Error Handling**: Centralized error handling middleware
 
 The server provides endpoints for menu management, ordering, inventory tracking, and user administration.
 
 ### Database Design
-PostgreSQL database with Drizzle ORM provides type-safe database operations. The schema includes:
+Supabase PostgreSQL database with Drizzle ORM provides type-safe database operations. The comprehensive schema includes:
 
 - **Users**: Staff management with role-based permissions (admin, manager, cashier, barista)
-- **Inventory**: Raw materials and supplies tracking with supplier relationships
-- **Menu System**: Categories and items with composition tracking (which inventory items make up each menu item)
-- **Orders**: Complete order management with items, status tracking, and payment methods
-- **Suppliers**: Vendor management for inventory sourcing
+- **Inventory Management**: Raw materials and composite items with recipe tracking
+- **Recipes**: Component definitions for composite items with quantities and assembly rules
+- **Stock Movements**: Complete tracking of inventory changes (receive, loss, damage, assembly)
+- **Menu System**: Categories and items with composition tracking and automatic cost calculation
+- **Orders**: Complete order management with items, status tracking, payment methods, and source tracking
+- **Suppliers**: Vendor management with purchase orders and partial receipt support
+- **Assembly Management**: Production tracking with progress monitoring and component consumption
+- **Time Tracking**: Staff clock-in/out with overtime calculation
+- **Payroll**: Basic payroll runs with time entry integration
+- **Expenses**: General expense tracking with categorization
+- **System Configuration**: Configurable settings for inventory valuation methods
 
 The database uses UUID primary keys and includes proper foreign key relationships with cascading constraints.
 
@@ -70,7 +77,7 @@ The application uses a modular component structure:
 ### Core Framework Dependencies
 - **Frontend**: React 18 with TypeScript, Vite build tool
 - **Backend**: Express.js with TypeScript in ESM mode
-- **Database**: PostgreSQL with Neon serverless driver
+- **Database**: PostgreSQL with Supabase cloud hosting
 - **ORM**: Drizzle ORM for type-safe database operations
 
 ### UI and Styling
