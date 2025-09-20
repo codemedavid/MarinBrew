@@ -1,16 +1,46 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertUserSchema, insertSupplierSchema, insertInventoryItemSchema, insertMenuCategorySchema, insertMenuItemSchema, insertMenuCompositionSchema, insertOrderSchema, insertOrderItemSchema, loginSchema, checkoutSchema } from "@shared/schema";
+import { 
+  insertUserSchema, 
+  insertSupplierSchema, 
+  insertInventoryItemSchema, 
+  insertMenuCategorySchema, 
+  insertMenuItemSchema, 
+  insertMenuCompositionSchema, 
+  insertOrderSchema, 
+  insertOrderItemSchema, 
+  insertRecipeSchema,
+  insertStockMovementSchema,
+  insertAssemblySchema,
+  insertAssemblyComponentSchema,
+  insertPurchaseOrderSchema,
+  insertPurchaseOrderItemSchema,
+  insertReceiptSchema,
+  insertReceiptItemSchema,
+  insertExpenseEntrySchema,
+  insertTimeEntrySchema,
+  insertPayrollRunSchema,
+  insertPayrollEntrySchema,
+  insertSystemConfigSchema,
+  loginSchema, 
+  checkoutSchema 
+} from "@shared/schema";
 import { z } from "zod";
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 
 // JWT secret - require environment variable for security
-const JWT_SECRET = process.env.JWT_SECRET || "merinbrew-dev-jwt-secret-2025";
-if (!process.env.JWT_SECRET) {
-  console.warn("WARNING: Using default JWT secret. Set JWT_SECRET environment variable in production!");
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  if (process.env.NODE_ENV === 'production') {
+    console.error("FATAL: JWT_SECRET environment variable is required in production!");
+    process.exit(1);
+  } else {
+    console.warn("WARNING: Using default JWT secret. Set JWT_SECRET environment variable in production!");
+  }
 }
+const ACTUAL_JWT_SECRET = JWT_SECRET || "merinbrew-dev-jwt-secret-2025";
 const SALT_ROUNDS = 10;
 
 // Extended request interface for authentication
@@ -33,7 +63,7 @@ const authenticate = async (req: AuthenticatedRequest, res: Response, next: Next
     }
 
     const token = authHeader.substring(7);
-    const decoded = jwt.verify(token, JWT_SECRET) as any;
+    const decoded = jwt.verify(token, ACTUAL_JWT_SECRET) as any;
     
     const user = await storage.getUser(decoded.userId);
     if (!user || !user.isActive) {
@@ -100,7 +130,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Generate JWT token
       const token = jwt.sign(
         { userId: user.id, username: user.username, role: user.role },
-        JWT_SECRET,
+        ACTUAL_JWT_SECRET,
         { expiresIn: '8h' }
       );
       
@@ -517,6 +547,507 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ available: isAvailable });
     } catch (error) {
       res.status(500).json({ message: "Failed to check availability" });
+    }
+  });
+
+  // ============================================================
+  // COMPREHENSIVE API ROUTES FOR ADVANCED INVENTORY MANAGEMENT
+  // ============================================================
+
+  // Recipes/Composite Items Management (CRUD)
+  app.post("/api/recipes", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const recipeData = insertRecipeSchema.parse(req.body);
+      const recipe = await storage.createRecipe(recipeData);
+      res.status(201).json(recipe);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid recipe data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create recipe" });
+    }
+  });
+
+  app.get("/api/recipes/composite/:compositeItemId", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { compositeItemId } = req.params;
+      const recipes = await storage.getRecipesByCompositeItem(compositeItemId);
+      res.json(recipes);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch recipes" });
+    }
+  });
+
+  app.put("/api/recipes/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertRecipeSchema.partial().parse(req.body);
+      const recipe = await storage.updateRecipe(id, updateData);
+      
+      if (!recipe) {
+        return res.status(404).json({ message: "Recipe not found" });
+      }
+      
+      res.json(recipe);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update recipe" });
+    }
+  });
+
+  app.delete("/api/recipes/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const deleted = await storage.deleteRecipe(id);
+      
+      if (!deleted) {
+        return res.status(404).json({ message: "Recipe not found" });
+      }
+      
+      res.json({ message: "Recipe deleted successfully" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete recipe" });
+    }
+  });
+
+  // Stock Movements Management
+  app.post("/api/stock-movements", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const movementData = insertStockMovementSchema.parse(req.body);
+      const movement = await storage.createStockMovement(movementData);
+      res.status(201).json(movement);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid movement data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create stock movement" });
+    }
+  });
+
+  app.get("/api/stock-movements", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { itemId, movementType } = req.query;
+      const movements = await storage.getStockMovements(
+        itemId as string, 
+        movementType as string
+      );
+      res.json(movements);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch stock movements" });
+    }
+  });
+
+  // Assembly Management
+  app.post("/api/assemblies", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const assemblyData = insertAssemblySchema.parse(req.body);
+      const assembly = await storage.createAssembly(assemblyData);
+      res.status(201).json(assembly);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid assembly data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create assembly" });
+    }
+  });
+
+  app.get("/api/assemblies", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const assemblies = await storage.getAllAssemblies();
+      res.json(assemblies);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch assemblies" });
+    }
+  });
+
+  app.get("/api/assemblies/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const assembly = await storage.getAssembly(id);
+      
+      if (!assembly) {
+        return res.status(404).json({ message: "Assembly not found" });
+      }
+      
+      res.json(assembly);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch assembly" });
+    }
+  });
+
+  app.put("/api/assemblies/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertAssemblySchema.partial().parse(req.body);
+      const assembly = await storage.updateAssembly(id, updateData);
+      
+      if (!assembly) {
+        return res.status(404).json({ message: "Assembly not found" });
+      }
+      
+      res.json(assembly);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update assembly" });
+    }
+  });
+
+  app.post("/api/assembly-components", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const componentData = insertAssemblyComponentSchema.parse(req.body);
+      const component = await storage.createAssemblyComponent(componentData);
+      res.status(201).json(component);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid component data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create assembly component" });
+    }
+  });
+
+  app.put("/api/assembly-components/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertAssemblyComponentSchema.partial().parse(req.body);
+      const component = await storage.updateAssemblyComponent(id, updateData);
+      
+      if (!component) {
+        return res.status(404).json({ message: "Assembly component not found" });
+      }
+      
+      res.json(component);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update assembly component" });
+    }
+  });
+
+  // Purchase Orders Management
+  app.post("/api/purchase-orders", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { purchaseOrder, items } = req.body;
+      const poData = insertPurchaseOrderSchema.parse(purchaseOrder);
+      const itemsData = z.array(insertPurchaseOrderItemSchema).parse(items);
+      
+      const po = await storage.createPurchaseOrder(poData, itemsData);
+      res.status(201).json(po);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid purchase order data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create purchase order" });
+    }
+  });
+
+  app.get("/api/purchase-orders", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const purchaseOrders = await storage.getAllPurchaseOrders();
+      res.json(purchaseOrders);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch purchase orders" });
+    }
+  });
+
+  app.get("/api/purchase-orders/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const purchaseOrder = await storage.getPurchaseOrder(id);
+      
+      if (!purchaseOrder) {
+        return res.status(404).json({ message: "Purchase order not found" });
+      }
+      
+      res.json(purchaseOrder);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch purchase order" });
+    }
+  });
+
+  app.put("/api/purchase-orders/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertPurchaseOrderSchema.partial().parse(req.body);
+      const purchaseOrder = await storage.updatePurchaseOrder(id, updateData);
+      
+      if (!purchaseOrder) {
+        return res.status(404).json({ message: "Purchase order not found" });
+      }
+      
+      res.json(purchaseOrder);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update purchase order" });
+    }
+  });
+
+  // Receipts Management (with partial receipt support)
+  app.post("/api/receipts", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { receipt, items } = req.body;
+      const receiptData = insertReceiptSchema.parse(receipt);
+      const itemsData = z.array(insertReceiptItemSchema).parse(items);
+      
+      const createdReceipt = await storage.createReceipt(receiptData, itemsData);
+      res.status(201).json(createdReceipt);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid receipt data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create receipt" });
+    }
+  });
+
+  app.get("/api/receipts", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const receipts = await storage.getAllReceipts();
+      res.json(receipts);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch receipts" });
+    }
+  });
+
+  app.get("/api/receipts/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const receipt = await storage.getReceipt(id);
+      
+      if (!receipt) {
+        return res.status(404).json({ message: "Receipt not found" });
+      }
+      
+      res.json(receipt);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch receipt" });
+    }
+  });
+
+  // Expense Tracking
+  app.post("/api/expenses", authenticate, authorize([], ['accounting']), async (req, res) => {
+    try {
+      const expenseData = insertExpenseEntrySchema.parse(req.body);
+      const expense = await storage.createExpenseEntry(expenseData);
+      res.status(201).json(expense);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid expense data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create expense entry" });
+    }
+  });
+
+  app.get("/api/expenses", authenticate, authorize([], ['accounting']), async (req, res) => {
+    try {
+      const expenses = await storage.getAllExpenseEntries();
+      res.json(expenses);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch expenses" });
+    }
+  });
+
+  app.put("/api/expenses/:id", authenticate, authorize([], ['accounting']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertExpenseEntrySchema.partial().parse(req.body);
+      const expense = await storage.updateExpenseEntry(id, updateData);
+      
+      if (!expense) {
+        return res.status(404).json({ message: "Expense entry not found" });
+      }
+      
+      res.json(expense);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update expense entry" });
+    }
+  });
+
+  // Time Tracking
+  app.post("/api/time-entries", authenticate, authorize([], ['staff']), async (req, res) => {
+    try {
+      const timeData = insertTimeEntrySchema.parse(req.body);
+      const timeEntry = await storage.createTimeEntry(timeData);
+      res.status(201).json(timeEntry);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid time entry data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create time entry" });
+    }
+  });
+
+  app.get("/api/time-entries", authenticate, authorize([], ['staff']), async (req, res) => {
+    try {
+      const { userId } = req.query;
+      const timeEntries = await storage.getAllTimeEntries(userId as string);
+      res.json(timeEntries);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch time entries" });
+    }
+  });
+
+  app.put("/api/time-entries/:id", authenticate, authorize([], ['staff']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertTimeEntrySchema.partial().parse(req.body);
+      const timeEntry = await storage.updateTimeEntry(id, updateData);
+      
+      if (!timeEntry) {
+        return res.status(404).json({ message: "Time entry not found" });
+      }
+      
+      res.json(timeEntry);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update time entry" });
+    }
+  });
+
+  app.post("/api/clock-in", authenticate, async (req: AuthenticatedRequest, res) => {
+    try {
+      const { location } = req.body;
+      const timeEntry = await storage.clockIn(req.user!.id, location);
+      res.status(201).json(timeEntry);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to clock in" });
+    }
+  });
+
+  app.post("/api/clock-out", authenticate, async (req: AuthenticatedRequest, res) => {
+    try {
+      const timeEntry = await storage.clockOut(req.user!.id);
+      
+      if (!timeEntry) {
+        return res.status(400).json({ message: "No active time entry found" });
+      }
+      
+      res.json(timeEntry);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to clock out" });
+    }
+  });
+
+  // Payroll Management
+  app.post("/api/payroll-runs", authenticate, authorize(['admin'], []), async (req, res) => {
+    try {
+      const payrollData = insertPayrollRunSchema.parse(req.body);
+      const payrollRun = await storage.createPayrollRun(payrollData);
+      res.status(201).json(payrollRun);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid payroll run data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to create payroll run" });
+    }
+  });
+
+  app.get("/api/payroll-runs", authenticate, authorize(['admin'], []), async (req, res) => {
+    try {
+      const payrollRuns = await storage.getAllPayrollRuns();
+      res.json(payrollRuns);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch payroll runs" });
+    }
+  });
+
+  app.get("/api/payroll-runs/:id", authenticate, authorize(['admin'], []), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const payrollRun = await storage.getPayrollRun(id);
+      
+      if (!payrollRun) {
+        return res.status(404).json({ message: "Payroll run not found" });
+      }
+      
+      res.json(payrollRun);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch payroll run" });
+    }
+  });
+
+  app.post("/api/payroll-runs/:id/generate-entries", authenticate, authorize(['admin'], []), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const entries = await storage.generatePayrollEntries(id);
+      res.json(entries);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate payroll entries" });
+    }
+  });
+
+  // System Configuration (for valuation methods, etc.)
+  app.get("/api/system-config/:key", authenticate, authorize(['admin'], []), async (req, res) => {
+    try {
+      const { key } = req.params;
+      const config = await storage.getSystemConfig(key);
+      
+      if (!config) {
+        return res.status(404).json({ message: "Configuration not found" });
+      }
+      
+      res.json(config);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch system configuration" });
+    }
+  });
+
+  app.post("/api/system-config", authenticate, authorize(['admin'], []), async (req, res) => {
+    try {
+      const configData = insertSystemConfigSchema.parse(req.body);
+      const config = await storage.setSystemConfig(configData);
+      res.status(201).json(config);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid configuration data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to set system configuration" });
+    }
+  });
+
+  // Advanced Inventory Operations
+  app.get("/api/inventory/:id/with-recipes", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const item = await storage.getInventoryItemWithRecipes(id);
+      
+      if (!item) {
+        return res.status(404).json({ message: "Inventory item not found" });
+      }
+      
+      res.json(item);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch inventory item with recipes" });
+    }
+  });
+
+  app.get("/api/inventory/:id/cost", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const cost = await storage.calculateCompositeItemCost(id);
+      res.json({ itemId: id, cost: cost.toFixed(2) });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to calculate item cost" });
+    }
+  });
+
+  app.get("/api/inventory/valuation", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { method = 'weighted_average' } = req.query;
+      const valuation = await storage.getInventoryValuation(method as 'fifo' | 'weighted_average' | 'lifo');
+      res.json(valuation);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to calculate inventory valuation" });
     }
   });
 
