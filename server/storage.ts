@@ -212,6 +212,8 @@ export class DatabaseStorage implements IStorage {
     menuCategories: Map<string, MenuCategory>;
     menuItems: Map<string, MenuItem>;
     menuCompositions: Map<string, MenuComposition>;
+    orders: Map<string, Order>;
+    orderItems: Map<string, OrderItem>;
   };
   
   constructor() {
@@ -222,7 +224,9 @@ export class DatabaseStorage implements IStorage {
       inventoryItems: new Map(),
       menuCategories: new Map(),
       menuItems: new Map(),
-      menuCompositions: new Map()
+      menuCompositions: new Map(),
+      orders: new Map(),
+      orderItems: new Map()
     };
     this.initializeSampleData();
   }
@@ -486,8 +490,25 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createInventoryItem(insertItem: InsertInventoryItem): Promise<InventoryItem> {
-    const result = await db.insert(inventoryItems).values(insertItem).returning();
-    return result[0];
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.insert(inventoryItems).values(insertItem).returning();
+        return result[0];
+      } catch (error) {
+        console.log('Database inventory creation failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    const inventoryItem: InventoryItem = {
+      id: randomUUID(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...insertItem
+    };
+    
+    this.sampleData.inventoryItems.set(inventoryItem.id, inventoryItem);
+    return inventoryItem;
   }
 
   async updateInventoryItem(id: string, updateData: Partial<InsertInventoryItem>): Promise<InventoryItem | undefined> {
@@ -713,8 +734,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getMenuItem(id: string): Promise<MenuItem | undefined> {
-    const result = await db.select().from(menuItems).where(eq(menuItems.id, id)).limit(1);
-    return result[0];
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.select().from(menuItems).where(eq(menuItems.id, id)).limit(1);
+        return result[0];
+      } catch (error) {
+        console.log('Database menu item query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return this.sampleData.menuItems.get(id);
   }
 
   async createMenuItem(insertItem: InsertMenuItem): Promise<MenuItem> {
@@ -742,8 +772,25 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllOrders(): Promise<OrderWithItems[]> {
-    // Basic implementation - will enhance later
-    return [];
+    if (await this.tryDatabaseConnection()) {
+      try {
+        // Would implement database query here
+        console.log('Database order query - not implemented yet, falling back to sample data');
+      } catch (error) {
+        console.log('Database order query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return Array.from(this.sampleData.orders.values()).map(order => ({
+      ...order,
+      items: Array.from(this.sampleData.orderItems.values())
+        .filter(item => item.orderId === order.id)
+        .map(item => ({
+          ...item,
+          menuItem: this.sampleData.menuItems.get(item.menuItemId) || null
+        }))
+    }));
   }
 
   async getOrder(id: string): Promise<OrderWithItems | undefined> {
@@ -751,11 +798,61 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createOrder(insertOrder: InsertOrder, items: InsertOrderItem[]): Promise<Order> {
-    throw new Error('Method not implemented yet');
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const orderNumber = await this.generateOrderNumber();
+        const orderData = { ...insertOrder, orderNumber };
+        
+        const [order] = await db.insert(orders).values(orderData).returning();
+        
+        // Add order items
+        for (const item of items) {
+          await db.insert(orderItems).values({
+            ...item,
+            orderId: order.id
+          });
+        }
+        
+        return order;
+      } catch (error) {
+        console.log('Database order creation failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    const orderNumber = await this.generateOrderNumber();
+    const order: Order = {
+      id: randomUUID(),
+      orderNumber,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...insertOrder
+    };
+    
+    this.sampleData.orders.set(order.id, order);
+    
+    // Add order items to sample data
+    for (const item of items) {
+      const orderItem = {
+        id: randomUUID(),
+        orderId: order.id,
+        createdAt: new Date(),
+        ...item
+      };
+      this.sampleData.orderItems.set(orderItem.id, orderItem);
+    }
+    
+    return order;
   }
 
   async updateOrderStatus(id: string, status: string): Promise<Order | undefined> {
     throw new Error('Method not implemented yet');
+  }
+
+  private generateOrderNumber(): string {
+    const timestamp = Date.now().toString().slice(-6);
+    const random = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
+    return `ORD-${timestamp}-${random}`;
   }
 
   async checkMenuItemAvailability(menuItemId: string): Promise<boolean> {

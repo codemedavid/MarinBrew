@@ -25,12 +25,18 @@ export default function AdminDashboard() {
     user?.permissions?.includes(tab.permission) || user?.role === 'admin'
   );
 
+  // Redirect to first available tab if on base /admin path
+  if (location === "/admin" && tabs.length > 0) {
+    setLocation(tabs[0].path);
+    return null;
+  }
+
   const handleLogout = () => {
     logout();
     setLocation("/admin/login");
   };
 
-  const currentTab = tabs.find(tab => location.startsWith(tab.path))?.id || "pos";
+  const currentTab = tabs.find(tab => location.startsWith(tab.path))?.id || tabs[0]?.id || "pos";
 
   return (
     <div className="min-h-screen bg-muted/30">

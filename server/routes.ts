@@ -522,6 +522,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET /api/pos/orders - Fetch POS orders
+  app.get("/api/pos/orders", async (req, res) => {
+    try {
+      const orders = await storage.getAllOrders();
+      // Filter for POS orders only
+      const posOrders = orders.filter(order => order.orderSource === 'pos');
+      res.json(posOrders);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch POS orders" });
+    }
+  });
+
   app.put("/api/orders/:id/status", authenticate, authorize([], ['orders']), async (req, res) => {
     try {
       const { id } = req.params;
