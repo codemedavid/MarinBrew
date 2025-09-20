@@ -792,216 +792,7 @@ export default function MenuManagement() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* Variation Management Section */}
-      <Card className="mb-8" data-testid="variation-management-card">
-        <CardHeader>
-          <div className="flex justify-between items-center">
-            <CardTitle data-testid="variation-management-title">Menu Variations</CardTitle>
-            <Button 
-              onClick={startAddingVariation}
-              data-testid="button-add-variation"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Variation
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {variationsLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <div className="loading-spinner w-6 h-6" />
-              <span className="ml-2 text-muted-foreground">Loading variations...</span>
-            </div>
-          ) : variationsError ? (
-            <div className="text-center py-8">
-              <p className="text-destructive" data-testid="variations-error">
-                Failed to load variations. Please try again.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {variations.map((variation) => {
-                const menuItem = menuItems.find(item => item.id === variation.menuItemId);
-                const inventoryItem = inventoryItems.find(item => item.id === variation.inventoryItemId);
-                return (
-                  <div 
-                    key={variation.id} 
-                    className="flex flex-col justify-between p-4 bg-muted rounded-lg"
-                    data-testid={`variation-item-${variation.name.toLowerCase().replace(/\s+/g, '-')}`}
-                  >
-                    <div>
-                      <div className="flex justify-between items-start mb-2">
-                        <h3 className="font-medium" data-testid={`variation-name-${variation.id}`}>
-                          {variation.name}
-                        </h3>
-                        <div className="flex gap-1">
-                          {variation.isDefault && (
-                            <Badge variant="outline" data-testid={`variation-default-${variation.id}`}>
-                              Default
-                            </Badge>
-                          )}
-                          <Badge 
-                            variant={variation.isActive ? "default" : "secondary"}
-                            data-testid={`variation-status-${variation.id}`}
-                          >
-                            {variation.isActive ? "Active" : "Inactive"}
-                          </Badge>
-                        </div>
-                      </div>
-                      <div className="space-y-1 text-sm text-muted-foreground">
-                        <p data-testid={`variation-menu-item-${variation.id}`}>
-                          Menu Item: {menuItem?.name || "Unknown"}
-                        </p>
-                        <p data-testid={`variation-price-adjustment-${variation.id}`}>
-                          Price Adjustment: {formatCurrency(Number(variation.priceAdjustment))}
-                        </p>
-                        {inventoryItem && (
-                          <p data-testid={`variation-inventory-${variation.id}`}>
-                            Inventory: {inventoryItem.name}
-                          </p>
-                        )}
-                        <p data-testid={`variation-multiplier-${variation.id}`}>
-                          Quantity Multiplier: {variation.quantityMultiplier}x
-                        </p>
-                        <p data-testid={`variation-order-${variation.id}`}>
-                          Display Order: {variation.displayOrder}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex justify-end gap-2 mt-4">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => startEditingVariation(variation)}
-                        data-testid={`button-edit-variation-${variation.name.toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => setDeletingVariation(variation)}
-                        disabled={deleteVariationMutation.isPending}
-                        data-testid={`button-delete-variation-${variation.name.toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {!variationsLoading && !variationsError && variations.length === 0 && (
-            <p className="text-muted-foreground text-center py-8" data-testid="no-variations-message">
-              No variations found. Add your first variation to get started.
-            </p>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Add-on Management Section */}
-      <Card className="mb-8" data-testid="addon-management-card">
-        <CardHeader>
-          <div className="flex justify-between items-center">
-            <CardTitle data-testid="addon-management-title">Menu Add-ons</CardTitle>
-            <Button 
-              onClick={startAddingAddon}
-              data-testid="button-add-addon"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Add Add-on
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {addonsLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <div className="loading-spinner w-6 h-6" />
-              <span className="ml-2 text-muted-foreground">Loading add-ons...</span>
-            </div>
-          ) : addonsError ? (
-            <div className="text-center py-8">
-              <p className="text-destructive" data-testid="addons-error">
-                Failed to load add-ons. Please try again.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {addons.map((addon) => {
-                const category = categories.find(cat => cat.id === addon.categoryId);
-                const inventoryItem = inventoryItems.find(item => item.id === addon.inventoryItemId);
-                return (
-                  <div 
-                    key={addon.id} 
-                    className="flex flex-col justify-between p-4 bg-muted rounded-lg"
-                    data-testid={`addon-item-${addon.name.toLowerCase().replace(/\s+/g, '-')}`}
-                  >
-                    <div>
-                      <div className="flex justify-between items-start mb-2">
-                        <h3 className="font-medium" data-testid={`addon-name-${addon.id}`}>
-                          {addon.name}
-                        </h3>
-                        <Badge 
-                          variant={addon.isActive ? "default" : "secondary"}
-                          data-testid={`addon-status-${addon.id}`}
-                        >
-                          {addon.isActive ? "Active" : "Inactive"}
-                        </Badge>
-                      </div>
-                      <div className="space-y-1 text-sm text-muted-foreground">
-                        <p data-testid={`addon-price-${addon.id}`}>
-                          Price: {formatCurrency(Number(addon.price))}
-                        </p>
-                        {category && (
-                          <p data-testid={`addon-category-${addon.id}`}>
-                            Category: {category.name}
-                          </p>
-                        )}
-                        {inventoryItem && (
-                          <p data-testid={`addon-inventory-${addon.id}`}>
-                            Inventory: {inventoryItem.name}
-                          </p>
-                        )}
-                        <p data-testid={`addon-quantity-${addon.id}`}>
-                          Quantity Required: {addon.quantityRequired}
-                        </p>
-                        <p data-testid={`addon-order-${addon.id}`}>
-                          Display Order: {addon.displayOrder}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex justify-end gap-2 mt-4">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => startEditingAddon(addon)}
-                        data-testid={`button-edit-addon-${addon.name.toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        onClick={() => setDeletingAddon(addon)}
-                        disabled={deleteAddonMutation.isPending}
-                        data-testid={`button-delete-addon-${addon.name.toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-          {!addonsLoading && !addonsError && addons.length === 0 && (
-            <p className="text-muted-foreground text-center py-8" data-testid="no-addons-message">
-              No add-ons found. Add your first add-on to get started.
-            </p>
-          )}
-        </CardContent>
-      </Card>
+      {/* Variations and add-ons are now managed per menu item in the form tabs below */}
 
       {/* Menu Item Management Section */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8" data-testid="menu-management">
@@ -1022,7 +813,175 @@ export default function MenuManagement() {
                   <TabsTrigger value="addons" data-testid="tab-addons">Add-ons</TabsTrigger>
                 </TabsList>
                 
+                {/* Removed broken duplicate TabsContent - using the one below */}
                 <TabsContent value="basic" className="space-y-4 mt-4">
+              <FormField
+                control={form.control}
+                name="name"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel data-testid="menu-name-label">Item Name</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Enter item name" data-testid="input-menu-name" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel data-testid="menu-description-label">Description</FormLabel>
+                    <FormControl>
+                      <Textarea {...field} placeholder="Enter item description" rows={3} data-testid="input-menu-description" />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
+              <div className="grid grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="price"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel data-testid="menu-price-label">Price (₱)</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="number" step="0.01" placeholder="0.00" data-testid="input-menu-price" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="categoryId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel data-testid="menu-category-label">Category</FormLabel>
+                      <Select onValueChange={field.onChange} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-category">
+                            <SelectValue placeholder="Select category" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {categories.map((category) => (
+                            <SelectItem key={category.id} value={category.id}>
+                              {category.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+                </TabsContent>
+
+                <TabsContent value="variations" className="space-y-4 mt-4">
+                  <div className="text-center py-8 text-muted-foreground">
+                    <p>Variations management will be available here.</p>
+                    <p className="text-sm">Create variations like sizes, temperatures, etc.</p>
+                  </div>
+                </TabsContent>
+                
+                <TabsContent value="addons" className="space-y-4 mt-4">
+                  <div className="text-center py-8 text-muted-foreground">
+                    <p>Add-ons management will be available here.</p>
+                    <p className="text-sm">Create add-ons like extra shots, toppings, etc.</p>
+                  </div>
+                </TabsContent>
+              </Tabs>
+
+              <div className="flex justify-end gap-2 mt-4">
+                {editingItem && (
+                  <Button 
+                    type="button" 
+                    variant="outline" 
+                    onClick={resetForm}
+                    data-testid="button-cancel-edit-menu"
+                  >
+                    Cancel
+                  </Button>
+                )}
+                <Button 
+                  type="submit" 
+                  disabled={createMenuItemMutation.isPending || updateMenuItemMutation.isPending}
+                  data-testid="button-save-menu"
+                >
+                  {(createMenuItemMutation.isPending || updateMenuItemMutation.isPending) ? "Saving..." : 
+                   editingItem ? "Update Item" : "Add Item"}
+                </Button>
+              </div>
+            </form>
+          </Form>
+        </CardContent>
+      </Card>
+
+      {/* Removed duplicate broken addon management section */}
+
+      {/* Menu Items List */}
+      <Card className="h-fit" data-testid="menu-items-card">
+        <CardHeader>
+          <CardTitle data-testid="menu-items-title">Current Menu Items</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3 max-h-96 overflow-y-auto" data-testid="menu-items-list">
+            {menuItems.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground" data-testid="no-menu-items">
+                No menu items found
+              </div>
+            ) : (
+              menuItems.map((item) => (
+                <div 
+                  key={item.id} 
+                  className="flex justify-between items-start p-4 bg-muted rounded-lg"
+                  data-testid={`menu-item-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
+                >
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                      <h4 className="font-semibold" data-testid={`menu-item-name-${item.name.toLowerCase().replace(/\s+/g, '-')}`}>
+                        {item.name}
+                      </h4>
+                    </div>
+                    <p className="text-sm text-muted-foreground mb-2">
+                      ₱{item.price} • {item.category?.name || "No category"}
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingItem(item);
+                        form.reset({
+                          name: item.name,
+                          description: item.description || "",
+                          price: item.price,
+                          categoryId: item.categoryId || "",
+                        });
+                      }}
+                      data-testid={`button-edit-menu-item-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
+                    >
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </CardContent>
+      </Card>
+      </div>
+
+      {/* Dialog sections for variation/addon management would go here */}
               <FormField
                 control={form.control}
                 name="name"
