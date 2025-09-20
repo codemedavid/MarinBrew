@@ -139,6 +139,7 @@ export const insertOrderSchema = createInsertSchema(orders).omit({
 
 export const insertOrderItemSchema = createInsertSchema(orderItems).omit({
   id: true,
+  orderId: true, // Storage layer assigns this when creating the order
 });
 
 // Login schema

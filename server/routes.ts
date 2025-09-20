@@ -45,7 +45,7 @@ const authenticate = async (req: AuthenticatedRequest, res: Response, next: Next
       username: user.username,
       fullName: user.fullName,
       role: user.role,
-      permissions: user.permissions
+      permissions: user.permissions || []
     };
     
     next();
@@ -199,7 +199,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/users/:id", async (req, res) => {
+  app.put("/api/users/:id", authenticate, authorize(['admin'], []), async (req, res) => {
     try {
       const { id } = req.params;
       const updateData = insertUserSchema.partial().parse(req.body);
@@ -218,8 +218,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Supplier endpoints
-  app.get("/api/suppliers", async (req, res) => {
+  // Supplier endpoints (protected - admin or inventory permission required)
+  app.get("/api/suppliers", authenticate, authorize([], ['inventory']), async (req, res) => {
     try {
       const suppliers = await storage.getAllSuppliers();
       res.json(suppliers);
@@ -228,7 +228,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/suppliers", async (req, res) => {
+  app.post("/api/suppliers", authenticate, authorize([], ['inventory']), async (req, res) => {
     try {
       const supplierData = insertSupplierSchema.parse(req.body);
       const supplier = await storage.createSupplier(supplierData);
@@ -288,7 +288,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // POST menu-items removed - use protected endpoint above
 
-  app.put("/api/menu-items/:id", async (req, res) => {
+  app.put("/api/menu-items/:id", authenticate, authorize([], ['menu']), async (req, res) => {
     try {
       const { id } = req.params;
       const updateData = insertMenuItemSchema.partial().parse(req.body);
@@ -308,7 +308,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Menu composition endpoints
-  app.post("/api/menu-compositions", async (req, res) => {
+  app.post("/api/menu-compositions", authenticate, authorize([], ['menu']), async (req, res) => {
     try {
       const compositionData = insertMenuCompositionSchema.parse(req.body);
       const composition = await storage.createMenuComposition(compositionData);
@@ -331,7 +331,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/menu-compositions/:id", async (req, res) => {
+  app.delete("/api/menu-compositions/:id", authenticate, authorize([], ['menu']), async (req, res) => {
     try {
       const { id } = req.params;
       const deleted = await storage.deleteMenuComposition(id);
@@ -422,8 +422,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // POS order endpoint
-  app.post("/api/pos/orders", async (req, res) => {
+  // POS order endpoint (protected - POS permission required)
+  app.post("/api/pos/orders", authenticate, authorize([], ['pos']), async (req, res) => {
     try {
       const { items, orderType, customerName, paymentMethod, createdBy } = req.body;
       
@@ -473,7 +473,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/orders/:id/status", async (req, res) => {
+  app.put("/api/orders/:id/status", authenticate, authorize([], ['orders']), async (req, res) => {
     try {
       const { id } = req.params;
       const { status } = req.body;
