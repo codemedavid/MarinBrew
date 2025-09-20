@@ -93,6 +93,40 @@ export const menuCompositions = pgTable("menu_compositions", {
   quantityRequired: decimal("quantity_required", { precision: 10, scale: 2 }).notNull(),
 });
 
+// Menu item variations (sizes, types, etc.)
+export const menuVariations = pgTable("menu_variations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  menuItemId: varchar("menu_item_id").notNull().references(() => menuItems.id),
+  name: text("name").notNull(), // e.g., "Small", "Medium", "Large"
+  priceAdjustment: decimal("price_adjustment", { precision: 10, scale: 2 }).default("0"), // +/- price
+  inventoryItemId: varchar("inventory_item_id").references(() => inventoryItems.id), // If tied to inventory
+  quantityMultiplier: decimal("quantity_multiplier", { precision: 5, scale: 2 }).default("1"), // For inventory consumption
+  isDefault: boolean("is_default").default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  displayOrder: integer("display_order").default(0),
+});
+
+// Menu add-ons (extras that can be added to items)
+export const menuAddons = pgTable("menu_addons", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  name: text("name").notNull(), // e.g., "Extra Shot", "Extra Cheese"
+  price: decimal("price", { precision: 10, scale: 2 }).notNull(),
+  inventoryItemId: varchar("inventory_item_id").references(() => inventoryItems.id), // If tied to inventory
+  quantityRequired: decimal("quantity_required", { precision: 10, scale: 2 }).default("1"), // For inventory consumption
+  categoryId: varchar("category_id").references(() => menuCategories.id), // Optional grouping
+  isActive: boolean("is_active").notNull().default(true),
+  displayOrder: integer("display_order").default(0),
+});
+
+// Menu items that can have specific add-ons
+export const menuItemAddons = pgTable("menu_item_addons", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  menuItemId: varchar("menu_item_id").notNull().references(() => menuItems.id),
+  addonId: varchar("addon_id").notNull().references(() => menuAddons.id),
+  isRequired: boolean("is_required").default(false),
+  maxQuantity: integer("max_quantity").default(1), // Max times this addon can be added
+});
+
 // Orders table
 export const orders = pgTable("orders", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -121,6 +155,24 @@ export const orderItems = pgTable("order_items", {
   unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
   totalPrice: decimal("total_price", { precision: 10, scale: 2 }).notNull(),
   costPerUnit: decimal("cost_per_unit", { precision: 10, scale: 2 }), // COGS at time of sale
+});
+
+// Order item variations (what variation was selected)
+export const orderItemVariations = pgTable("order_item_variations", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  orderItemId: varchar("order_item_id").notNull().references(() => orderItems.id),
+  variationId: varchar("variation_id").notNull().references(() => menuVariations.id),
+  priceAdjustment: decimal("price_adjustment", { precision: 10, scale: 2 }).notNull(),
+});
+
+// Order item add-ons (what add-ons were selected)
+export const orderItemAddons = pgTable("order_item_addons", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  orderItemId: varchar("order_item_id").notNull().references(() => orderItems.id),
+  addonId: varchar("addon_id").notNull().references(() => menuAddons.id),
+  quantity: integer("quantity").notNull().default(1),
+  unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
+  totalPrice: decimal("total_price", { precision: 10, scale: 2 }).notNull(),
 });
 
 // Recipes - composite item components
@@ -322,6 +374,26 @@ export const insertMenuCompositionSchema = createInsertSchema(menuCompositions).
   id: true,
 });
 
+export const insertMenuVariationSchema = createInsertSchema(menuVariations).omit({
+  id: true,
+});
+
+export const insertMenuAddonSchema = createInsertSchema(menuAddons).omit({
+  id: true,
+});
+
+export const insertMenuItemAddonSchema = createInsertSchema(menuItemAddons).omit({
+  id: true,
+});
+
+export const insertOrderItemVariationSchema = createInsertSchema(orderItemVariations).omit({
+  id: true,
+});
+
+export const insertOrderItemAddonSchema = createInsertSchema(orderItemAddons).omit({
+  id: true,
+});
+
 export const insertOrderSchema = createInsertSchema(orders).omit({
   id: true,
   orderNumber: true,
@@ -435,6 +507,16 @@ export type MenuItem = typeof menuItems.$inferSelect;
 export type InsertMenuItem = z.infer<typeof insertMenuItemSchema>;
 export type MenuComposition = typeof menuCompositions.$inferSelect;
 export type InsertMenuComposition = z.infer<typeof insertMenuCompositionSchema>;
+export type MenuVariation = typeof menuVariations.$inferSelect;
+export type InsertMenuVariation = z.infer<typeof insertMenuVariationSchema>;
+export type MenuAddon = typeof menuAddons.$inferSelect;
+export type InsertMenuAddon = z.infer<typeof insertMenuAddonSchema>;
+export type MenuItemAddon = typeof menuItemAddons.$inferSelect;
+export type InsertMenuItemAddon = z.infer<typeof insertMenuItemAddonSchema>;
+export type OrderItemVariation = typeof orderItemVariations.$inferSelect;
+export type InsertOrderItemVariation = z.infer<typeof insertOrderItemVariationSchema>;
+export type OrderItemAddon = typeof orderItemAddons.$inferSelect;
+export type InsertOrderItemAddon = z.infer<typeof insertOrderItemAddonSchema>;
 export type Order = typeof orders.$inferSelect;
 export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type OrderItem = typeof orderItems.$inferSelect;
@@ -474,6 +556,17 @@ export type MenuItemWithCategory = MenuItem & {
   category: MenuCategory | null;
   compositions: (MenuComposition & {
     inventoryItem: InventoryItem;
+  })[];
+};
+
+export type MenuItemWithDetails = MenuItem & {
+  category: MenuCategory | null;
+  compositions: (MenuComposition & {
+    inventoryItem: InventoryItem;
+  })[];
+  variations: MenuVariation[];
+  availableAddons: (MenuItemAddon & {
+    addon: MenuAddon;
   })[];
 };
 

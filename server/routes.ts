@@ -303,6 +303,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // GET single category by ID
+  app.get("/api/menu-categories/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const category = await storage.getMenuCategory(id);
+      
+      if (!category) {
+        return res.status(404).json({ message: "Category not found" });
+      }
+      
+      res.json(category);
+    } catch (error) {
+      console.error("Error fetching menu category:", error);
+      res.status(500).json({ message: "Failed to fetch menu category" });
+    }
+  });
+
+  // UPDATE category
+  app.put("/api/menu-categories/:id", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertMenuCategorySchema.partial().parse(req.body);
+      
+      const category = await storage.updateMenuCategory(id, updateData);
+      
+      if (!category) {
+        return res.status(404).json({ message: "Category not found" });
+      }
+      
+      res.json(category);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid category data", errors: error.errors });
+      }
+      console.error("Error updating menu category:", error);
+      res.status(500).json({ message: "Failed to update menu category" });
+    }
+  });
+
+  // DELETE category (soft delete)
+  app.delete("/api/menu-categories/:id", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteMenuCategory(id);
+      
+      if (!success) {
+        return res.status(404).json({ message: "Category not found" });
+      }
+      
+      res.json({ message: "Category deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting menu category:", error);
+      res.status(500).json({ message: "Failed to delete menu category" });
+    }
+  });
+
   // POST menu-categories removed - use protected endpoint above
 
   // Menu item endpoints

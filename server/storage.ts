@@ -152,7 +152,10 @@ export interface IStorage {
   
   // Menu category management
   getAllMenuCategories(): Promise<MenuCategory[]>;
+  getMenuCategory(id: string): Promise<MenuCategory | undefined>;
   createMenuCategory(category: InsertMenuCategory): Promise<MenuCategory>;
+  updateMenuCategory(id: string, category: Partial<InsertMenuCategory>): Promise<MenuCategory | undefined>;
+  deleteMenuCategory(id: string): Promise<boolean>;
   
   // Menu item management
   getAllMenuItems(): Promise<MenuItemWithCategory[]>;
@@ -546,8 +549,83 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createMenuCategory(insertCategory: InsertMenuCategory): Promise<MenuCategory> {
-    const result = await db.insert(menuCategories).values(insertCategory).returning();
-    return result[0];
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.insert(menuCategories).values(insertCategory).returning();
+        return result[0];
+      } catch (error) {
+        console.log('Database category creation failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    const category: MenuCategory = {
+      id: randomUUID(),
+      ...insertCategory
+    };
+    
+    this.sampleData.menuCategories.set(category.id, category);
+    return category;
+  }
+
+  async getMenuCategory(id: string): Promise<MenuCategory | undefined> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.select().from(menuCategories).where(eq(menuCategories.id, id)).limit(1);
+        return result[0];
+      } catch (error) {
+        console.log('Database category query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return this.sampleData.menuCategories.get(id);
+  }
+
+  async updateMenuCategory(id: string, updateData: Partial<InsertMenuCategory>): Promise<MenuCategory | undefined> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.update(menuCategories)
+          .set(updateData)
+          .where(eq(menuCategories.id, id))
+          .returning();
+        return result[0];
+      } catch (error) {
+        console.log('Database category update failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    const existingCategory = this.sampleData.menuCategories.get(id);
+    if (existingCategory) {
+      const updatedCategory = { ...existingCategory, ...updateData };
+      this.sampleData.menuCategories.set(id, updatedCategory);
+      return updatedCategory;
+    }
+    return undefined;
+  }
+
+  async deleteMenuCategory(id: string): Promise<boolean> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        // Soft delete by setting isActive to false
+        const result = await db.update(menuCategories)
+          .set({ isActive: false })
+          .where(eq(menuCategories.id, id))
+          .returning({ id: menuCategories.id });
+        return result.length > 0;
+      } catch (error) {
+        console.log('Database category deletion failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    const existingCategory = this.sampleData.menuCategories.get(id);
+    if (existingCategory) {
+      this.sampleData.menuCategories.set(id, { ...existingCategory, isActive: false });
+      return true;
+    }
+    return false;
   }
 
   // Placeholder implementations for all other required methods
