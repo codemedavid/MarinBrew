@@ -5,7 +5,9 @@ import {
   insertUserSchema, 
   insertSupplierSchema, 
   insertInventoryItemSchema, 
-  insertMenuCategorySchema, 
+  insertMenuCategorySchema,
+  insertMenuVariationSchema,
+  insertMenuAddonSchema, 
   insertMenuItemSchema, 
   insertMenuCompositionSchema, 
   insertOrderSchema, 
@@ -360,6 +362,186 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // POST menu-categories removed - use protected endpoint above
+
+  // Menu variation endpoints
+  app.get("/api/menu-variations", async (req, res) => {
+    try {
+      const variations = await storage.getAllMenuVariations();
+      res.json(variations);
+    } catch (error) {
+      console.error("Error fetching menu variations:", error);
+      res.status(500).json({ message: "Failed to fetch menu variations" });
+    }
+  });
+
+  // Category filter route MUST come before :id route to avoid shadowing
+  app.get("/api/menu-variations/category/:categoryId", async (req, res) => {
+    try {
+      const { categoryId } = req.params;
+      const variations = await storage.getVariationsByCategory(categoryId);
+      res.json(variations);
+    } catch (error) {
+      console.error("Error fetching variations by category:", error);
+      res.status(500).json({ message: "Failed to fetch variations by category" });
+    }
+  });
+
+  app.get("/api/menu-variations/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const variation = await storage.getMenuVariation(id);
+      
+      if (!variation) {
+        return res.status(404).json({ message: "Variation not found" });
+      }
+      
+      res.json(variation);
+    } catch (error) {
+      console.error("Error fetching menu variation:", error);
+      res.status(500).json({ message: "Failed to fetch menu variation" });
+    }
+  });
+
+  app.post("/api/menu-variations", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const variationData = insertMenuVariationSchema.parse(req.body);
+      const variation = await storage.createMenuVariation(variationData);
+      res.status(201).json(variation);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid variation data", errors: error.errors });
+      }
+      console.error("Error creating menu variation:", error);
+      res.status(500).json({ message: "Failed to create menu variation" });
+    }
+  });
+
+  app.put("/api/menu-variations/:id", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertMenuVariationSchema.partial().parse(req.body);
+      
+      const variation = await storage.updateMenuVariation(id, updateData);
+      
+      if (!variation) {
+        return res.status(404).json({ message: "Variation not found" });
+      }
+      
+      res.json(variation);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid variation data", errors: error.errors });
+      }
+      console.error("Error updating menu variation:", error);
+      res.status(500).json({ message: "Failed to update menu variation" });
+    }
+  });
+
+  app.delete("/api/menu-variations/:id", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteMenuVariation(id);
+      
+      if (!success) {
+        return res.status(404).json({ message: "Variation not found" });
+      }
+      
+      res.json({ message: "Variation deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting menu variation:", error);
+      res.status(500).json({ message: "Failed to delete menu variation" });
+    }
+  });
+
+  // Menu add-on endpoints
+  app.get("/api/menu-addons", async (req, res) => {
+    try {
+      const addons = await storage.getAllMenuAddons();
+      res.json(addons);
+    } catch (error) {
+      console.error("Error fetching menu addons:", error);
+      res.status(500).json({ message: "Failed to fetch menu addons" });
+    }
+  });
+
+  // Category filter route MUST come before :id route to avoid shadowing
+  app.get("/api/menu-addons/category/:categoryId", async (req, res) => {
+    try {
+      const { categoryId } = req.params;
+      const addons = await storage.getAddonsByCategory(categoryId);
+      res.json(addons);
+    } catch (error) {
+      console.error("Error fetching addons by category:", error);
+      res.status(500).json({ message: "Failed to fetch addons by category" });
+    }
+  });
+
+  app.get("/api/menu-addons/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const addon = await storage.getMenuAddon(id);
+      
+      if (!addon) {
+        return res.status(404).json({ message: "Add-on not found" });
+      }
+      
+      res.json(addon);
+    } catch (error) {
+      console.error("Error fetching menu addon:", error);
+      res.status(500).json({ message: "Failed to fetch menu addon" });
+    }
+  });
+
+  app.post("/api/menu-addons", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const addonData = insertMenuAddonSchema.parse(req.body);
+      const addon = await storage.createMenuAddon(addonData);
+      res.status(201).json(addon);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid addon data", errors: error.errors });
+      }
+      console.error("Error creating menu addon:", error);
+      res.status(500).json({ message: "Failed to create menu addon" });
+    }
+  });
+
+  app.put("/api/menu-addons/:id", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertMenuAddonSchema.partial().parse(req.body);
+      
+      const addon = await storage.updateMenuAddon(id, updateData);
+      
+      if (!addon) {
+        return res.status(404).json({ message: "Add-on not found" });
+      }
+      
+      res.json(addon);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid addon data", errors: error.errors });
+      }
+      console.error("Error updating menu addon:", error);
+      res.status(500).json({ message: "Failed to update menu addon" });
+    }
+  });
+
+  app.delete("/api/menu-addons/:id", authenticate, authorize([], ['menu']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const success = await storage.deleteMenuAddon(id);
+      
+      if (!success) {
+        return res.status(404).json({ message: "Add-on not found" });
+      }
+      
+      res.json({ message: "Add-on deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting menu addon:", error);
+      res.status(500).json({ message: "Failed to delete menu addon" });
+    }
+  });
 
   // Menu item endpoints
   app.get("/api/menu-items", async (req, res) => {

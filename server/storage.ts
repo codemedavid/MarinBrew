@@ -9,6 +9,10 @@ import {
   type InventoryItemWithRecipes,
   type MenuCategory,
   type InsertMenuCategory,
+  type MenuVariation,
+  type InsertMenuVariation,
+  type MenuAddon,
+  type InsertMenuAddon,
   type MenuItem,
   type InsertMenuItem,
   type MenuItemWithCategory,
@@ -53,6 +57,8 @@ import {
   suppliers,
   inventoryItems,
   menuCategories,
+  menuVariations,
+  menuAddons,
   menuItems,
   menuCompositions,
   orders,
@@ -156,6 +162,22 @@ export interface IStorage {
   createMenuCategory(category: InsertMenuCategory): Promise<MenuCategory>;
   updateMenuCategory(id: string, category: Partial<InsertMenuCategory>): Promise<MenuCategory | undefined>;
   deleteMenuCategory(id: string): Promise<boolean>;
+
+  // Menu variation management
+  getAllMenuVariations(): Promise<MenuVariation[]>;
+  getMenuVariation(id: string): Promise<MenuVariation | undefined>;
+  getVariationsByCategory(categoryId: string): Promise<MenuVariation[]>;
+  createMenuVariation(variation: InsertMenuVariation): Promise<MenuVariation>;
+  updateMenuVariation(id: string, variation: Partial<InsertMenuVariation>): Promise<MenuVariation | undefined>;
+  deleteMenuVariation(id: string): Promise<boolean>;
+
+  // Menu add-on management
+  getAllMenuAddons(): Promise<MenuAddon[]>;
+  getMenuAddon(id: string): Promise<MenuAddon | undefined>;
+  getAddonsByCategory(categoryId: string): Promise<MenuAddon[]>;
+  createMenuAddon(addon: InsertMenuAddon): Promise<MenuAddon>;
+  updateMenuAddon(id: string, addon: Partial<InsertMenuAddon>): Promise<MenuAddon | undefined>;
+  deleteMenuAddon(id: string): Promise<boolean>;
   
   // Menu item management
   getAllMenuItems(): Promise<MenuItemWithCategory[]>;
@@ -625,6 +647,222 @@ export class DatabaseStorage implements IStorage {
       this.sampleData.menuCategories.set(id, { ...existingCategory, isActive: false });
       return true;
     }
+    return false;
+  }
+
+  // Menu variation management
+  async getAllMenuVariations(): Promise<MenuVariation[]> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        return await db.select().from(menuVariations)
+          .where(eq(menuVariations.isActive, true))
+          .orderBy(menuVariations.displayOrder);
+      } catch (error) {
+        console.log('Database variation query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data (empty for now)
+    return [];
+  }
+
+  async getMenuVariation(id: string): Promise<MenuVariation | undefined> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.select().from(menuVariations).where(eq(menuVariations.id, id)).limit(1);
+        return result[0];
+      } catch (error) {
+        console.log('Database variation query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return undefined;
+  }
+
+  async getVariationsByCategory(categoryId: string): Promise<MenuVariation[]> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        // Join with menu items to filter by category
+        const result = await db.select({
+          id: menuVariations.id,
+          menuItemId: menuVariations.menuItemId,
+          name: menuVariations.name,
+          priceAdjustment: menuVariations.priceAdjustment,
+          inventoryItemId: menuVariations.inventoryItemId,
+          quantityMultiplier: menuVariations.quantityMultiplier,
+          isDefault: menuVariations.isDefault,
+          isActive: menuVariations.isActive,
+          displayOrder: menuVariations.displayOrder,
+        })
+        .from(menuVariations)
+        .innerJoin(menuItems, eq(menuVariations.menuItemId, menuItems.id))
+        .where(and(
+          eq(menuVariations.isActive, true),
+          eq(menuItems.categoryId, categoryId)
+        ))
+        .orderBy(menuVariations.displayOrder);
+        return result;
+      } catch (error) {
+        console.log('Database variation category query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return [];
+  }
+
+  async createMenuVariation(insertVariation: InsertMenuVariation): Promise<MenuVariation> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.insert(menuVariations).values(insertVariation).returning();
+        return result[0];
+      } catch (error) {
+        console.log('Database variation creation failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    const variation: MenuVariation = {
+      id: randomUUID(),
+      ...insertVariation
+    };
+    return variation;
+  }
+
+  async updateMenuVariation(id: string, updateData: Partial<InsertMenuVariation>): Promise<MenuVariation | undefined> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.update(menuVariations)
+          .set(updateData)
+          .where(eq(menuVariations.id, id))
+          .returning();
+        return result[0];
+      } catch (error) {
+        console.log('Database variation update failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return undefined;
+  }
+
+  async deleteMenuVariation(id: string): Promise<boolean> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        // Soft delete by setting isActive to false
+        const result = await db.update(menuVariations)
+          .set({ isActive: false })
+          .where(eq(menuVariations.id, id))
+          .returning({ id: menuVariations.id });
+        return result.length > 0;
+      } catch (error) {
+        console.log('Database variation deletion failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return false;
+  }
+
+  // Menu add-on management
+  async getAllMenuAddons(): Promise<MenuAddon[]> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        return await db.select().from(menuAddons)
+          .where(eq(menuAddons.isActive, true))
+          .orderBy(menuAddons.displayOrder);
+      } catch (error) {
+        console.log('Database addon query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return [];
+  }
+
+  async getMenuAddon(id: string): Promise<MenuAddon | undefined> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.select().from(menuAddons).where(eq(menuAddons.id, id)).limit(1);
+        return result[0];
+      } catch (error) {
+        console.log('Database addon query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return undefined;
+  }
+
+  async getAddonsByCategory(categoryId: string): Promise<MenuAddon[]> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        return await db.select().from(menuAddons)
+          .where(and(
+            eq(menuAddons.isActive, true),
+            eq(menuAddons.categoryId, categoryId)
+          ))
+          .orderBy(menuAddons.displayOrder);
+      } catch (error) {
+        console.log('Database addon category query failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return [];
+  }
+
+  async createMenuAddon(insertAddon: InsertMenuAddon): Promise<MenuAddon> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.insert(menuAddons).values(insertAddon).returning();
+        return result[0];
+      } catch (error) {
+        console.log('Database addon creation failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    const addon: MenuAddon = {
+      id: randomUUID(),
+      ...insertAddon
+    };
+    return addon;
+  }
+
+  async updateMenuAddon(id: string, updateData: Partial<InsertMenuAddon>): Promise<MenuAddon | undefined> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        const result = await db.update(menuAddons)
+          .set(updateData)
+          .where(eq(menuAddons.id, id))
+          .returning();
+        return result[0];
+      } catch (error) {
+        console.log('Database addon update failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
+    return undefined;
+  }
+
+  async deleteMenuAddon(id: string): Promise<boolean> {
+    if (await this.tryDatabaseConnection()) {
+      try {
+        // Soft delete by setting isActive to false
+        const result = await db.update(menuAddons)
+          .set({ isActive: false })
+          .where(eq(menuAddons.id, id))
+          .returning({ id: menuAddons.id });
+        return result.length > 0;
+      } catch (error) {
+        console.log('Database addon deletion failed, falling back to sample data');
+      }
+    }
+    
+    // Fallback to sample data
     return false;
   }
 
