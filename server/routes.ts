@@ -157,6 +157,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.put("/api/inventory/:id", authenticate, authorize([], ['inventory']), async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updateData = insertInventoryItemSchema.partial().parse(req.body);
+      const item = await storage.updateInventoryItem(id, updateData);
+      
+      if (!item) {
+        return res.status(404).json({ message: "Inventory item not found" });
+      }
+      
+      res.json(item);
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      }
+      res.status(500).json({ message: "Failed to update inventory item" });
+    }
+  });
+
   // Protect menu management endpoints
   app.post("/api/menu-items", authenticate, authorize([], ['menu']), async (req, res) => {
     try {

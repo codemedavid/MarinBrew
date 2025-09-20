@@ -620,6 +620,7 @@ export class MemStorage implements IStorage {
       supplierId: supplier1Id,
       isActive: true,
     });
+    console.log(`[INVENTORY DEBUG] Created Coffee Beans with ID: ${coffeeBeansId}`);
 
     const milkId = randomUUID();
     this.inventoryItems.set(milkId, {
@@ -801,9 +802,15 @@ export class MemStorage implements IStorage {
 
   // Inventory methods
   async getAllInventoryItems(): Promise<InventoryItemWithSupplier[]> {
-    return Array.from(this.inventoryItems.values())
-      .filter(item => item.isActive)
-      .map(item => ({
+    const items = Array.from(this.inventoryItems.values())
+      .filter(item => item.isActive);
+    
+    console.log(`[INVENTORY DEBUG] getAllInventoryItems returning ${items.length} items:`);
+    items.forEach(item => {
+      console.log(`  - ${item.name} (ID: ${item.id.substring(0, 8)}..., Stock: ${item.currentStock})`);
+    });
+    
+    return items.map(item => ({
         ...item,
         supplier: item.supplierId ? this.suppliers.get(item.supplierId) || null : null,
       }));
@@ -822,10 +829,18 @@ export class MemStorage implements IStorage {
 
   async updateInventoryItem(id: string, updateData: Partial<InsertInventoryItem>): Promise<InventoryItem | undefined> {
     const item = this.inventoryItems.get(id);
-    if (!item) return undefined;
+    if (!item) {
+      console.log(`[INVENTORY DEBUG] updateInventoryItem: Item with ID ${id} not found`);
+      return undefined;
+    }
+    
+    console.log(`[INVENTORY DEBUG] updateInventoryItem: Updating ${item.name} (ID: ${id.substring(0, 8)}...)`);
+    console.log(`  Before: Stock ${item.currentStock}, Min: ${item.minimumStock}`);
     
     const updatedItem = { ...item, ...updateData };
     this.inventoryItems.set(id, updatedItem);
+    
+    console.log(`  After: Stock ${updatedItem.currentStock}, Min: ${updatedItem.minimumStock}`);
     return updatedItem;
   }
 
