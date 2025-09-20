@@ -757,7 +757,15 @@ export class MemStorage implements IStorage {
     const user = this.users.get(id);
     if (!user) return undefined;
     
-    const updatedUser = { ...user, ...updateData };
+    let dataToUpdate = { ...updateData };
+    
+    // Hash password if it's being updated
+    if (updateData.password) {
+      const saltRounds = 10;
+      dataToUpdate.password = await bcrypt.hash(updateData.password, saltRounds);
+    }
+    
+    const updatedUser = { ...user, ...dataToUpdate };
     this.users.set(id, updatedUser);
     return updatedUser;
   }

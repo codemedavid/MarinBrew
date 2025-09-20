@@ -1,0 +1,177 @@
+Goals
+
+Allow building menu items from raw & composite inventory components (recipes).
+
+Support partial/full checks for composite item assembly and supplier receipts.
+
+Track stock adjustments: Receive, Inventory Count, Loss, Damage.
+
+Support inventory valuation methods (configurable): FIFO / Weighted Average / LIFO (optional).
+
+Provide clear cost and profit margin reporting per menu item and for the entire inventory.
+
+Enable order source tracking (POS vs Messenger), flexible payment methods, and messenger redirect with prefilled URL.
+
+Staff management (roles, time-in/out, overtime, payroll automation).
+
+Terminology
+
+Raw Item — inventory record, purchased from supplier (e.g., 1 kg flour).
+
+Composite Item — item made from other raw/composite items (e.g., 1 batch dough = 500g flour + 300g water). Composite items have a recipe and can be partially assembled.
+
+Menu Item — what customers order; can reference composite and/or raw items in its recipe.
+
+Assembly — producing a composite item by consuming its components.
+
+Receipt (Supplier) — an order from supplier; can be received fully or partially.
+
+Stock Adjustment Types — Receive, Inventory Count (physical count reconciliation), Loss, Damage.
+
+High-level flows
+
+Add Composite Item: Admin defines recipe (components, quantities, unit costs or links to inventory items). Option to enable partial assembly.
+
+Create Supplier Order: create PO; when goods arrive, mark partial/complete receipt. Supplier receipt updates in-progress quantities.
+
+Assembly/Production: create assembly job for composite items; allow partial completion (check items in/out) and progress tracking.
+
+Menu Item Creation: build menu item by linking composite/raw items, set selling price; system calculates cost and profit margin automatically.
+
+Ordering: Customer orders via UI (dine-in/takeout/delivery). Messenger redirect URL prefilled for quick ordering. POS can create in-store orders.
+
+Stock Adjustment: manual adjustments (loss/damage), and inventory counts to reconcile system vs actual.
+
+Reporting: inventory valuation, cost of goods sold, profits, supplier order progress, staff timesheets & payroll.
+
+Composite Item: Requirements
+Data captured
+
+id, name, unit (e.g., batch, piece), yield (how many finished units per assembly), components: array of { item_id, quantity, unit, component_type (raw|composite), waste_percent }.
+
+assembly_min_partial boolean — allow partial assemblies.
+
+assembly_tracking — supports per_component or per_batch checking.
+
+Partial vs Full Checking
+
+Full checking (default): assembly completes only when all components are provided/consumed. UI shows disabled "Complete" until all components accounted for.
+
+Partial checking: allow saving partial assemblies. Each partial assembly stores assembled_qty and list of consumed components with consumed_qty. Progress % = assembled_qty / target_qty.
+
+UI: progress bar + "Add received component" action. Provide warnings if critical components missing.
+
+Assembly behavior
+
+When an assembly is confirmed (full or partial), decrement inventory for consumed quantities and increment composite item stock with assembled quantity.
+
+For partial assembly: record assembly batch with status (in_progress, partially_completed, completed). Allow continuation later to consume remaining components.
+
+Supplier Orders & Partial Receipts
+
+PO can contain multiple line items with ordered_qty and unit.
+
+When goods arrive, create a Receipt referencing PO lines. Receipt lines: received_qty, damaged_qty, accepted_qty (accepted = received - damaged - rejected).
+
+Support multiple receipts against one PO. Track total_received vs total_ordered per PO line and PO-level progress_pct.
+
+UI: PO page shows a timeline of receipts and progress bars. Allow editing receipt to mark corrections (requires audit log).
+
+Stock Adjustment Types
+
+Implemented as stock_movements with movement_type enum: receive, inventory_count, loss, damage, assembly_consumption, assembly_production, transfer. Each record captures: id, item_id, qty (positive/negative), unit_cost (optional), reason, linked_ref (PO id / assembly id / user id), timestamp, location.
+
+UI: Form to create adjustment with reason and optional attachment (photo, invoice).
+
+Recipe & Cost Calculation
+
+Each component has a current inventory unit cost (from latest purchase or valuation method).
+
+Composite cost = sum(component_qty * component_unit_cost) + overhead_cost (optional) divided by yield.
+
+Menu item cost = sum(all required composite/raw components cost) + add-on costs (if selected) + per-item overhead.
+
+Provide profit margin = (selling_price - cost) / selling_price and gross profit = selling_price - cost. Display in ₱ and percentage.
+
+When component unit cost changes (new PO), historic menu costs remain tied to transactions (COGS should use the cost at time of sale). Option to re-calculate current potential margins using latest costs.
+
+Inventory Valuation & Reporting
+
+Config option: valuation method = {FIFO, WeightedAverage, LIFO (optional)}.
+
+Inventory valuation report shows total value by item and aggregated value: on_hand_qty * unit_cost_method_value in ₱.
+
+Provide COGS report, stock aging, low-stock alerts, recommended reorder quantities based on historical usage and lead time.
+
+Expenses & Accounting Basics
+
+Add expense entries: id, title, amount, currency (₱), category, date, notes, attachment, linked_order (optional).
+
+Summaries: daily/weekly/monthly expense rollups, net profit = sales - COGS - expenses.
+
+Variations & Add-ons
+
+Variation: changes base product (e.g., size small/medium/large) that change recipe or scale quantities. A variation can map to different composite/raw component quantities.
+
+Add-on: optional extra (e.g., extra cheese). Add-ons are linked to inventory components (composite or raw) and have their own price. Add-on selection deducts inventory when sold.
+
+Variations and add-ons should update menu item cost on-the-fly in UI and in order payload.
+
+POS / Order Management
+
+Order sources: pos (in-store), messenger, web, phone (store source with metadata like messenger phone id). Dashboard shows source filter and source-level metrics.
+
+Order statuses: pending, preparing, ready, completed, cancelled.
+
+Staff assignment: orders assigned to staff/cashier for processing.
+
+Payment methods: cash, gcash (QR code), maya, bank_transfer. Payment records store method, amount, status, transaction_ref.
+
+GCash flow: system generates QR payload/URL for amount and order ref; cashier can display QR. (Implementation uses payment provider / GCash API integration — store qr_code_image or qr_code_url per order when created.)
+
+Messenger Redirect Prefill
+
+Use URL params to prefill an order. Example: https://m.me/YourPage?ref= where ref encodes order JSON or short token. Simpler approach: create prefill link to your web order page and then direct to messenger. Example querystring template:
+
+https://yourshop.example/order?items=%5B%7B%22id%22:101,%22qty%22:2,%22mods%22:%5B%5D%7D%5D&notes=Please%20ring%20bell&source=messenger&phone=63917XXXXXXX
+
+Generate a compact token if payload is long: prefill_token=abc123 (server resolves to an order draft).
+
+Admin Dashboard Features
+
+Orders list with filters (source, status, date, staff, payment method). Show source badge (POS / Messenger / Web).
+
+POS create order: quick product search, variations, add-ons, assign staff, choose dine-in/takeout/delivery.
+
+Inventory module: view items, composite relationships (expand tree), current on-hand, reserved, incoming (POs), allocated to assemblies.
+
+Supplier module: POs, receipts, invoices.
+
+Assembly/production board: shows in-progress composite assemblies and progress percentage.
+
+Expense & Payroll modules.
+
+Staff / Cashier Management & Payroll
+Roles & Permissions
+
+Roles: admin, manager, cashier, kitchen, inventory, supplier, accounting. RBAC must be enforced on API and UI.
+
+Time Tracking
+
+Staff may clock_in / clock_out via POS or separate staff module. Each time entry: start_ts, end_ts, location, notes.
+
+Automatically calculate regular_hours, overtime_hours, late (if shift scheduled and clock_in > shift_start), undertime.
+
+Support shift schedules and shift exceptions.
+
+Payroll
+
+Payroll runs can be generated automatically (daily/weekly/monthly) or manually. Payroll calculation spec:
+
+Salary types: hourly, fixed monthly, piece-rate.
+
+Gross pay = (regular_hours * hourly_rate) + (overtime_hours * overtime_rate) + allowances - deductions.
+
+Tax and statutory deductions are outside scope for auto-calculation unless local rules provided (provide fields for manual deductions/taxes).
+
+Payroll ledger created and exportable as CSV/PDF. Link to time entries for audit.
