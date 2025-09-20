@@ -483,7 +483,7 @@ export default function MenuManagement() {
     setIsCategoryDialogOpen(true);
     categoryForm.reset({
       name: category.name,
-      displayOrder: category.displayOrder,
+      displayOrder: category.displayOrder ?? 0,
       isActive: category.isActive,
     });
   };
@@ -514,7 +514,7 @@ export default function MenuManagement() {
       quantityMultiplier: Number(variation.quantityMultiplier),
       isDefault: variation.isDefault,
       isActive: variation.isActive,
-      displayOrder: variation.displayOrder,
+      displayOrder: variation.displayOrder ?? 0,
     });
   };
 
@@ -543,7 +543,7 @@ export default function MenuManagement() {
       quantityRequired: Number(addon.quantityRequired),
       categoryId: addon.categoryId || "",
       isActive: addon.isActive,
-      displayOrder: addon.displayOrder,
+      displayOrder: addon.displayOrder ?? 0,
     });
   };
 
@@ -836,7 +836,7 @@ export default function MenuManagement() {
                   <FormItem>
                     <FormLabel data-testid="menu-description-label">Description</FormLabel>
                     <FormControl>
-                      <Textarea {...field} placeholder="Enter item description" rows={3} data-testid="input-menu-description" />
+                      <Textarea {...field} value={field.value || ""} placeholder="Enter item description" rows={3} data-testid="input-menu-description" />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -864,7 +864,7 @@ export default function MenuManagement() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel data-testid="menu-category-label">Category</FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
+                      <Select onValueChange={field.onChange} value={field.value || ""}>
                         <FormControl>
                           <SelectTrigger data-testid="select-category">
                             <SelectValue placeholder="Select category" />
@@ -905,7 +905,11 @@ export default function MenuManagement() {
                   <Button 
                     type="button" 
                     variant="outline" 
-                    onClick={resetForm}
+                    onClick={() => {
+                      form.reset();
+                      setEditingItem(null);
+                      setIsAddDialogOpen(false);
+                    }}
                     data-testid="button-cancel-edit-menu"
                   >
                     Cancel
@@ -913,10 +917,10 @@ export default function MenuManagement() {
                 )}
                 <Button 
                   type="submit" 
-                  disabled={createMenuItemMutation.isPending || updateMenuItemMutation.isPending}
+                  disabled={createItemMutation.isPending || updateItemMutation.isPending}
                   data-testid="button-save-menu"
                 >
-                  {(createMenuItemMutation.isPending || updateMenuItemMutation.isPending) ? "Saving..." : 
+                  {(createItemMutation.isPending || updateItemMutation.isPending) ? "Saving..." : 
                    editingItem ? "Update Item" : "Add Item"}
                 </Button>
               </div>
@@ -925,59 +929,6 @@ export default function MenuManagement() {
         </CardContent>
       </Card>
 
-      {/* Menu Items List */}
-      <Card className="h-fit" data-testid="menu-items-card">
-        <CardHeader>
-          <CardTitle data-testid="menu-items-title">Current Menu Items</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3 max-h-96 overflow-y-auto" data-testid="menu-items-list">
-            {menuItems.length === 0 ? (
-              <div className="text-center py-8 text-muted-foreground" data-testid="no-menu-items">
-                No menu items found
-              </div>
-            ) : (
-              menuItems.map((item) => (
-                <div 
-                  key={item.id} 
-                  className="flex justify-between items-start p-4 bg-muted rounded-lg"
-                  data-testid={`menu-item-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-semibold" data-testid={`menu-item-name-${item.name.toLowerCase().replace(/\s+/g, '-')}`}>
-                        {item.name}
-                      </h4>
-                    </div>
-                    <p className="text-sm text-muted-foreground mb-2">
-                      ₱{item.price} • {item.category?.name || "No category"}
-                    </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        setEditingItem(item);
-                        form.reset({
-                          name: item.name,
-                          description: item.description || "",
-                          price: item.price,
-                          categoryId: item.categoryId || "",
-                        });
-                      }}
-                      data-testid={`button-edit-menu-item-${item.name.toLowerCase().replace(/\s+/g, '-')}`}
-                    >
-                      <Edit className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </CardContent>
-      </Card>
-      </div>
 
       {/* Menu Items List */}
       <Card className="h-fit" data-testid="menu-items-card">
@@ -1077,7 +1028,7 @@ export default function MenuManagement() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel data-testid="variation-menu-item-label">Menu Item</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value || ""}>
                       <FormControl>
                         <SelectTrigger data-testid="select-variation-menu-item">
                           <SelectValue placeholder="Select a menu item" />
@@ -1140,7 +1091,7 @@ export default function MenuManagement() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel data-testid="variation-inventory-label">Inventory Item (Optional)</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value || ""}>
                       <FormControl>
                         <SelectTrigger data-testid="select-variation-inventory">
                           <SelectValue placeholder="Select an inventory item" />
@@ -1212,7 +1163,7 @@ export default function MenuManagement() {
                     </div>
                     <FormControl>
                       <Switch
-                        checked={field.value}
+                        checked={field.value ?? false}
                         onCheckedChange={field.onChange}
                         data-testid="switch-variation-default"
                       />
@@ -1346,7 +1297,7 @@ export default function MenuManagement() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel data-testid="addon-category-label">Category (Optional)</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value || ""}>
                       <FormControl>
                         <SelectTrigger data-testid="select-addon-category">
                           <SelectValue placeholder="Select a category" />
@@ -1372,7 +1323,7 @@ export default function MenuManagement() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel data-testid="addon-inventory-label">Inventory Item (Optional)</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value}>
+                    <Select onValueChange={field.onChange} value={field.value || ""}>
                       <FormControl>
                         <SelectTrigger data-testid="select-addon-inventory">
                           <SelectValue placeholder="Select an inventory item" />
