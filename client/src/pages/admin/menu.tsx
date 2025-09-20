@@ -920,6 +920,10 @@ export default function MenuManagement() {
                    editingItem ? "Update Item" : "Add Item"}
                 </Button>
               </div>
+            </form>
+          </Form>
+        </CardContent>
+      </Card>
 
       {/* Menu Items List */}
       <Card className="h-fit" data-testid="menu-items-card">
@@ -971,10 +975,9 @@ export default function MenuManagement() {
               ))
             )}
           </div>
-            </form>
-          </Form>
         </CardContent>
       </Card>
+      </div>
 
       {/* Menu Items List */}
       <Card className="h-fit" data-testid="menu-items-card">
