@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
@@ -1014,6 +1015,14 @@ export default function MenuManagement() {
         <CardContent>
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" data-testid="menu-item-form">
+              <Tabs defaultValue="basic" className="w-full">
+                <TabsList className="grid w-full grid-cols-3">
+                  <TabsTrigger value="basic" data-testid="tab-basic">Basic Info</TabsTrigger>
+                  <TabsTrigger value="variations" data-testid="tab-variations">Variations</TabsTrigger>
+                  <TabsTrigger value="addons" data-testid="tab-addons">Add-ons</TabsTrigger>
+                </TabsList>
+                
+                <TabsContent value="basic" className="space-y-4 mt-4">
               <FormField
                 control={form.control}
                 name="name"
@@ -1144,7 +1153,24 @@ export default function MenuManagement() {
                 ))}
               </div>
 
-              <div className="flex gap-2">
+                </TabsContent>
+                
+                <TabsContent value="variations" className="space-y-4 mt-4">
+                  <div className="text-center py-8 text-muted-foreground">
+                    <p>Variations management will be available here.</p>
+                    <p className="text-sm">Create variations like sizes, temperatures, etc.</p>
+                  </div>
+                </TabsContent>
+                
+                <TabsContent value="addons" className="space-y-4 mt-4">
+                  <div className="text-center py-8 text-muted-foreground">
+                    <p>Add-ons management will be available here.</p>
+                    <p className="text-sm">Create add-ons like extra shots, toppings, etc.</p>
+                  </div>
+                </TabsContent>
+              </Tabs>
+
+              <div className="flex gap-2 mt-4">
                 <Button 
                   type="submit" 
                   className="flex-1 btn-accent"
@@ -1348,7 +1374,7 @@ export default function MenuManagement() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="">None</SelectItem>
+                        <SelectItem value="none">None</SelectItem>
                         {inventoryItems.map((item) => (
                           <SelectItem key={item.id} value={item.id}>
                             {item.name}
@@ -1554,7 +1580,7 @@ export default function MenuManagement() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="">None</SelectItem>
+                        <SelectItem value="none">None</SelectItem>
                         {categories.map((category) => (
                           <SelectItem key={category.id} value={category.id}>
                             {category.name}
@@ -1580,7 +1606,7 @@ export default function MenuManagement() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="">None</SelectItem>
+                        <SelectItem value="none">None</SelectItem>
                         {inventoryItems.map((item) => (
                           <SelectItem key={item.id} value={item.id}>
                             {item.name}
