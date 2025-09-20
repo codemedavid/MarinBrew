@@ -185,8 +185,34 @@ export default function MenuManagement() {
       if (!editingItem) throw new Error("No item selected for editing");
       
       const { compositions, ...itemData } = data;
+      
+      // Update the menu item first
       const response = await apiRequest("PUT", `/api/menu-items/${editingItem.id}`, itemData);
-      return response.json();
+      const updatedItem = await response.json();
+      
+      // Get existing compositions to compare
+      const existingCompositionsResponse = await apiRequest("GET", `/api/menu-compositions/${editingItem.id}`);
+      const existingCompositions = await existingCompositionsResponse.json();
+      
+      // Delete all existing compositions first
+      for (const existingComp of existingCompositions) {
+        await apiRequest("DELETE", `/api/menu-compositions/${existingComp.id}`);
+      }
+      
+      // Create new compositions if any
+      if (compositions && compositions.length > 0) {
+        for (const comp of compositions) {
+          if (comp.inventoryItemId && comp.quantityRequired) {
+            await apiRequest("POST", "/api/menu-compositions", {
+              menuItemId: updatedItem.id,
+              inventoryItemId: comp.inventoryItemId,
+              quantityRequired: comp.quantityRequired,
+            });
+          }
+        }
+      }
+      
+      return updatedItem;
     },
     onSuccess: () => {
       toast({
@@ -526,8 +552,18 @@ export default function MenuManagement() {
     addonForm.reset();
   };
 
-  const startEditing = (item: MenuItemWithCategory) => {
+  const startEditing = async (item: MenuItemWithCategory) => {
     setEditingItem(item);
+    
+    // Load existing compositions for this menu item
+    let existingCompositions: any[] = [];
+    try {
+      const compositionsResponse = await apiRequest("GET", `/api/menu-compositions/${item.id}`);
+      existingCompositions = await compositionsResponse.json();
+    } catch (error) {
+      console.error("Failed to load menu compositions:", error);
+    }
+    
     form.reset({
       name: item.name,
       description: item.description ?? "",
@@ -537,6 +573,10 @@ export default function MenuManagement() {
       isAvailable: item.isAvailable,
       isActive: item.isActive,
       displayOrder: item.displayOrder || 0,
+      compositions: existingCompositions.map(comp => ({
+        inventoryItemId: comp.inventoryItemId,
+        quantityRequired: comp.quantityRequired.toString(),
+      })),
     });
   };
 
